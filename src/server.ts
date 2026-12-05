@@ -1,18 +1,11 @@
 import { readFileSync } from "node:fs";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import { registerAuthRoutes } from "./auth/routes.js";
 import type { Config } from "./config.js";
+import type { CreditDb } from "./db/index.js";
+import { AppError, isConnectionError, type ErrorCode } from "./errors.js";
 
-/** Error codes returned in `{ error: { code, message } }`; see docs/API.md. */
-export type ErrorCode =
-  | "INVALID_PARAMS"
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "NO_CONSENT"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "RATE_LIMITED"
-  | "UPSTREAM_UNAVAILABLE"
-  | "INTERNAL";
+export type { ErrorCode };
 
 const packageJson = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -35,7 +28,12 @@ const healthResponse = {
   },
 } as const;
 
-export function buildServer(config: Config, options: { logger?: boolean } = {}): FastifyInstance {
+export interface ServerOptions {
+  logger?: boolean;
+  db: CreditDb;
+}
+
+export function buildServer(config: Config, options: ServerOptions): FastifyInstance {
   const app = Fastify({
     logger: options.logger === false ? false : { level: config.LOG_LEVEL },
   });
@@ -46,16 +44,24 @@ export function buildServer(config: Config, options: { logger?: boolean } = {}):
     network: config.STELLAR_NETWORK,
   }));
 
+  registerAuthRoutes(app, config);
+
   app.setNotFoundHandler((request, reply) =>
     reply.code(404).send(errorBody("NOT_FOUND", `No route for ${request.method} ${request.url}`)),
   );
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
+    if (error instanceof AppError) {
+      return reply.code(error.statusCode).send(errorBody(error.code, error.message));
+    }
     if (error.validation) {
       return reply.code(400).send(errorBody("INVALID_PARAMS", error.message));
     }
     if (error.statusCode === 429) {
       return reply.code(429).send(errorBody("RATE_LIMITED", "Too many requests"));
+    }
+    if (isConnectionError(error)) {
+      return reply.code(503).send(errorBody("UPSTREAM_UNAVAILABLE", "PostgreSQL did not answer"));
     }
     // Never send internal details to the client; they go to the log only.
     request.log.error({ err: error }, "unhandled error");

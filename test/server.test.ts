@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { loadConfig } from "../src/config.js";
 import { VERSION, buildServer } from "../src/server.js";
+import { fakeDb } from "./helpers/fake-db.js";
 
 const config = loadConfig({
   STELLAR_NETWORK: "testnet",
@@ -25,7 +26,7 @@ afterEach(async () => {
 
 describe("GET /health", () => {
   it("reports status, version and network", async () => {
-    app = buildServer(config, { logger: false });
+    app = buildServer(config, { logger: false, db: fakeDb() });
     const response = await app.inject({ method: "GET", url: "/health" });
 
     expect(response.statusCode).toBe(200);
@@ -35,7 +36,7 @@ describe("GET /health", () => {
 
 describe("errors", () => {
   it("answers an unknown route with NOT_FOUND", async () => {
-    app = buildServer(config, { logger: false });
+    app = buildServer(config, { logger: false, db: fakeDb() });
     const response = await app.inject({ method: "GET", url: "/nope" });
 
     expect(response.statusCode).toBe(404);
@@ -45,7 +46,7 @@ describe("errors", () => {
   });
 
   it("hides internal error details behind INTERNAL", async () => {
-    app = buildServer(config, { logger: false });
+    app = buildServer(config, { logger: false, db: fakeDb() });
     app.get("/boom", () => {
       throw new Error("database password is hunter2");
     });
