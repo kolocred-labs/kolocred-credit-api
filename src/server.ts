@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import { createAuthHooks } from "./auth/hooks.js";
 import { registerAuthRoutes } from "./auth/routes.js";
 import type { Config } from "./config.js";
+import { registerConsentRoutes } from "./consents/routes.js";
 import type { CreditDb } from "./db/index.js";
 import { AppError, isConnectionError, type ErrorCode } from "./errors.js";
 
@@ -45,6 +47,8 @@ export function buildServer(config: Config, options: ServerOptions): FastifyInst
   }));
 
   registerAuthRoutes(app, config);
+  const hooks = createAuthHooks(config, options.db);
+  registerConsentRoutes(app, config, options.db, hooks);
 
   app.setNotFoundHandler((request, reply) =>
     reply.code(404).send(errorBody("NOT_FOUND", `No route for ${request.method} ${request.url}`)),

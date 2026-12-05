@@ -1,4 +1,4 @@
-import type { preHandlerAsyncHookHandler, preHandlerHookHandler } from "fastify";
+import type { preHandlerAsyncHookHandler } from "fastify";
 import type { Config } from "../config.js";
 import type { CreditDb } from "../db/index.js";
 import { AppError, isConnectionError } from "../errors.js";
@@ -9,7 +9,7 @@ const bearerPrefix = "Bearer ";
 
 export interface AuthHooks {
   authenticate: preHandlerAsyncHookHandler;
-  requireLender: preHandlerHookHandler;
+  requireLender: preHandlerAsyncHookHandler;
 }
 
 export function createAuthHooks(config: Config, db: CreditDb): AuthHooks {
@@ -38,13 +38,14 @@ export function createAuthHooks(config: Config, db: CreditDb): AuthHooks {
     request.auth = { account, isLender };
   };
 
-  const requireLender: preHandlerHookHandler = (request) => {
+  const requireLender: preHandlerAsyncHookHandler = (request) => {
     if (!request.auth) {
       throw AppError.unauthorized();
     }
     if (!request.auth.isLender) {
       throw AppError.forbidden("This account is not a registered lender");
     }
+    return Promise.resolve();
   };
 
   return { authenticate, requireLender };
