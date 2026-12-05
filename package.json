@@ -14,7 +14,8 @@
     "start": "node dist/index.js",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lender:add": "tsx scripts/lender-add.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
