@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { loadConfig } from "../src/config.js";
@@ -7,6 +8,12 @@ const config = loadConfig({
   STELLAR_NETWORK: "testnet",
   STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
   STELLAR_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015",
+  DATABASE_URL: "postgres://kolocred:kolocred@localhost:5432/kolocred_test",
+  RECORD_CONTRACT_ID: "CAI2VB76BII74XDNHOM7JC6BKRFJ5C24VL7H66F5BGB7NXF7RTL4PNP4",
+  INDEX_START_LEDGER: "6072790",
+  AUTH_SIGNING_SECRET: Keypair.random().secret(),
+  AUTH_HOME_DOMAIN: "api.kolocred.test",
+  JWT_SECRET: "test-secret-that-is-at-least-32-characters",
 });
 
 let app: FastifyInstance | undefined;
