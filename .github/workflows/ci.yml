@@ -52,20 +52,49 @@ jobs:
   docker:
     name: container image
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: kolocred
+          POSTGRES_PASSWORD: kolocred
+          POSTGRES_DB: kolocred
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generate test-only secrets
+        run: |
+          echo "AUTH_SIGNING_SECRET=$(node -e 'console.log(require("@stellar/stellar-sdk").Keypair.random().secret())')" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Build the image
         run: docker build -t kolocred-credit-api:ci .
       - name: Start it and check /health
         run: |
-          docker run -d --name api -p 8080:8080 \
+          docker run -d --name api --network host \
             -e STELLAR_NETWORK=testnet \
             -e STELLAR_RPC_URL=https://soroban-testnet.stellar.org \
             -e "STELLAR_NETWORK_PASSPHRASE=Test SDF Network ; September 2015" \
+            -e DATABASE_URL=postgres://kolocred:kolocred@localhost:5432/kolocred \
+            -e RECORD_CONTRACT_ID=CAI2VB76BII74XDNHOM7JC6BKRFJ5C24VL7H66F5BGB7NXF7RTL4PNP4 \
+            -e INDEX_START_LEDGER=6072790 \
+            -e AUTH_HOME_DOMAIN=localhost \
+            -e AUTH_SIGNING_SECRET \
+            -e JWT_SECRET \
             kolocred-credit-api:ci
-          for attempt in $(seq 1 20); do
+          for attempt in $(seq 1 30); do
             if curl -sf localhost:8080/health; then echo; exit 0; fi
             sleep 1
           done
