@@ -2,6 +2,48 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-05: The indexer uses the RPC event id suffix as `event_index`
+
+- Status: accepted
+- Context: The spec requires idempotent inserts on `(tx_hash, event_index)`, but Stellar RPC event responses expose `transactionIndex` and `operationIndex`, not an event index. The event `id` ends in a stable suffix such as `-0000000001`.
+- Options: use the page position (not stable across pages); add a synthetic order derived from the id's ledger part; store the suffix as text.
+- Decision: `entries.event_index` and `finishes.event_index` are `TEXT` holding the suffix of the RPC event id, and the unique key is `(tx_hash, event_index)`.
+- Reason: the pair is stable across replays and independent of page boundaries, which is what idempotency needs.
+- Consequences: the column is text, not an integer, and the meaning is tied to the RPC event id format.
+
+## 2026-12-05: `indexed_to_ledger` is 0 before the first successful poll
+
+- Status: accepted
+- Context: `indexer_state.last_ledger` starts empty, but `/health` and the summary response need a number.
+- Options: return `null`; return `INDEX_START_LEDGER - 1`; return 0.
+- Decision: return 0 until the first page is stored. `/health` answers `503 UPSTREAM_UNAVAILABLE` on any PostgreSQL error rather than a partial body.
+- Reason: 0 is an unambiguous "nothing indexed yet" value and keeps the response schema an integer.
+- Consequences: a caller can distinguish an empty index from a real ledger, which is always greater than 0.
+
+## 2026-12-05: An unregistered lender on `POST /consents` is `INVALID_PARAMS`
+
+- Status: accepted
+- Context: The spec says the route checks lender registration but does not name the error. `FORBIDDEN` is defined for an account calling a lender route, not for a member naming a lender in a body.
+- Decision: answer 400 `INVALID_PARAMS` with "lender is not registered".
+- Reason: the caller is a valid member; the request body names a lender that cannot receive a consent.
+- Consequences: `FORBIDDEN` remains reserved for the caller's own role.
+
+## 2026-12-05: A lender's allowed access is logged before the RPC read
+
+- Status: accepted
+- Context: The spec requires every lender call to be logged, allowed or refused, but a summary read can fail at the RPC simulation.
+- Decision: write the refused entry after the consent lookup, and the allowed entry before simulating the summary.
+- Reason: the log records the decision on the member's consent, which is already known, and still shows the attempt when RPC later fails.
+- Consequences: a failed RPC read leaves an `allowed: true` entry even though no summary was returned.
+
+## 2026-12-05: `last_ledger` is the highest stored event ledger, not the RPC head
+
+- Status: accepted
+- Context: `getEvents` returns both a page cursor and the current `latestLedger`, which can be far ahead of the page being processed.
+- Decision: after a page with events, store the highest event ledger; for an empty page, store `latestLedger` because the empty range was consumed.
+- Reason: reporting the RPC head after a partial page would claim events were indexed before they were.
+- Consequences: `indexed_to_ledger` can sit slightly behind the chain head while more pages remain.
+
 ## 2026-12-04: The service relays the contract's summary and never scores
 
 - Status: accepted

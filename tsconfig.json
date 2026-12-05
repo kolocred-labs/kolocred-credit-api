@@ -20,5 +20,5 @@
     "outDir": "dist",
     "sourceMap": true
   },
-  "include": ["src", "test", "eslint.config.js", "vitest.config.ts"]
+  "include": ["src", "test", "scripts", "eslint.config.js", "vitest.config.ts"]
 }

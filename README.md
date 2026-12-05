@@ -19,44 +19,100 @@ The full interface (routes, errors, the consent message, the indexer and tables)
 | Milestone | State |
 | --- | --- |
 | M0 bootstrap: spec, config, health route, container, CI | done |
-| M1 contracts (in `kolocred-contracts`) | next |
-| M2 this service: SEP-10 sign-in, consents, summary, access log, indexer | planned |
+| M1 contracts (in `kolocred-contracts`) | done, on testnet |
+| M2 this service: SEP-10 sign-in, consents, summary, access log, indexer | done |
 | M3 app, M4 Wave-ready | planned |
 
 Not audited. Testnet only. See [`HANDOFF.md`](HANDOFF.md) for the current state and the next step.
 
-## Quick start
+## What works now
 
-Requirements: Node.js 22 or later and npm 10. Docker is optional.
+- `GET /auth` and `POST /auth`: SEP-10 sign-in, returning an HS256 session token.
+- `POST /consents`, `GET /consents` and `GET /lender/consents`: signed SEP-53 consents with expiry, scope, nonce and lender checks.
+- `GET /members/:address/summary`: the contract's summary, indexed history and circles, plus the signed consent when a lender calls. Every lender call is logged.
+- `GET /members/:address/access-log`: the member's own access log, newest first, 100 per page.
+- The indexer polls the live testnet `record` contract and stores its events idempotently.
+- `GET /health` reports the last indexed ledger and answers `503` when PostgreSQL is down.
+- `npm run lender:add -- <address> <name>` registers a lender.
+
+## Quick start with Docker
+
+Requirements: Docker. Compose starts both the API and PostgreSQL 17.
 
 ```bash
 git clone https://github.com/kolocred-labs/kolocred-credit-api.git
 cd kolocred-credit-api
-npm ci
-cp .env.example .env      # the testnet defaults work as they are for M0
-npm run dev               # http://localhost:8080/health
+npx npm@10 ci
+cp .env.example .env
 ```
 
-With Docker (also starts the PostgreSQL that M2 uses):
+Generate the two secrets and put them in `.env`, replacing the placeholders:
 
 ```bash
-cp .env.example .env
+node -e "import('@stellar/stellar-sdk').then((s) => console.log(s.Keypair.random().secret()))"  # AUTH_SIGNING_SECRET
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"                   # JWT_SECRET
+```
+
+Then:
+
+```bash
 docker compose up --build
 curl localhost:8080/health
 ```
 
-`/health` answers `{"status":"ok","version":"0.1.0","network":"testnet"}`.
+`/health` answers with the network and the last ledger the indexer has stored, for example:
+
+```json
+{ "status": "ok", "version": "0.1.0", "network": "testnet", "indexed_to_ledger": 6082754 }
+```
+
+`/health` returns `503 UPSTREAM_UNAVAILABLE` while PostgreSQL is unreachable.
+
+## Run locally
+
+Requirements: Node.js 22 or later, npm 10 and PostgreSQL 17.
+
+```bash
+docker compose up -d db
+npx npm@10 ci
+cp .env.example .env    # generate the two secrets as above
+npm run dev
+```
+
+Migrations run automatically at start-up. The indexer starts from `INDEX_START_LEDGER` (the record contract's deployment ledger, or a little before) and follows the RPC cursor.
+
+## Register a lender
+
+With the API's database running, from the repo root:
+
+```bash
+npm run lender:add -- GDGKPUX5ABWY7DGIIXCASCJQRTXUNYRDPVHDNOZQZOB2NTJIFQ3U5UX3 "Example Lender"
+```
+
+The name is stored only in this database; no other personal data is kept.
 
 ## Checks
 
-The same checks run in CI on every pull request:
+The same checks run in CI on every pull request, with a PostgreSQL service:
 
 ```bash
+npx npm@10 ci
+docker compose up -d db
 npm run lint
 npm run typecheck
 npm test
 npm run build
 ```
+
+The tests use `DATABASE_URL` and default to
+`postgres://kolocred:kolocred@localhost:5432/kolocred_test`. Create that database
+once:
+
+```bash
+docker compose exec db createdb -U kolocred kolocred_test
+```
+
+Indexer tests use fake RPC pages built with the Stellar SDK; they do not touch testnet.
 
 ## Contributing
 
