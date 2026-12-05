@@ -1,18 +1,23 @@
 import { ConfigError, loadConfig } from "./config.js";
 import { PgCreditDb } from "./db/index.js";
 import { migrate } from "./db/migrate.js";
+import { RecordIndexer } from "./indexer/indexer.js";
+import { StellarRecordRpc } from "./rpc/client.js";
 import { buildServer } from "./server.js";
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const db = new PgCreditDb(config.DATABASE_URL);
   await migrate(db.pool);
+  const rpc = new StellarRecordRpc(config);
   const app = buildServer(config, { db });
+  const indexer = new RecordIndexer(config, db, rpc, app.log);
 
   const shutdown = (signal: string) => {
     app.log.info({ signal }, "shutting down");
-    app
-      .close()
+    indexer
+      .stop()
+      .then(() => app.close())
       .then(() => db.close())
       .then(
         () => process.exit(0),
@@ -26,6 +31,7 @@ async function main(): Promise<void> {
   process.once("SIGTERM", shutdown);
 
   await app.listen({ host: "0.0.0.0", port: config.PORT });
+  indexer.start();
 }
 
 main().catch((error: unknown) => {
