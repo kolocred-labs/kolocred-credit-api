@@ -5,6 +5,7 @@ import { verifyToken } from "../src/auth/tokens.js";
 import { buildServer } from "../src/server.js";
 import { signChallenge, testConfig } from "./helpers/auth.js";
 import { fakeDb } from "./helpers/fake-db.js";
+import { fakeRpc } from "./helpers/fake-rpc.js";
 
 const config = testConfig();
 let app: FastifyInstance | undefined;
@@ -15,7 +16,7 @@ afterEach(async () => {
 });
 
 function build(): FastifyInstance {
-  app = buildServer(config, { logger: false, db: fakeDb() });
+  app = buildServer(config, { logger: false, db: fakeDb(), rpc: fakeRpc() });
   return app;
 }
 

@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   const db = new PgCreditDb(config.DATABASE_URL);
   await migrate(db.pool);
   const rpc = new StellarRecordRpc(config);
-  const app = buildServer(config, { db });
+  const app = buildServer(config, { db, rpc });
   const indexer = new RecordIndexer(config, db, rpc, app.log);
 
   const shutdown = (signal: string) => {

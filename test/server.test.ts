@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { loadConfig } from "../src/config.js";
 import { VERSION, buildServer } from "../src/server.js";
 import { fakeDb } from "./helpers/fake-db.js";
+import { fakeRpc } from "./helpers/fake-rpc.js";
 
 const config = loadConfig({
   STELLAR_NETWORK: "testnet",
@@ -25,18 +26,44 @@ afterEach(async () => {
 });
 
 describe("GET /health", () => {
-  it("reports status, version and network", async () => {
-    app = buildServer(config, { logger: false, db: fakeDb() });
+  it("reports status, version, network and the indexed ledger", async () => {
+    app = buildServer(config, {
+      logger: false,
+      db: fakeDb({ getIndexerState: () => Promise.resolve({ cursor: "c", last_ledger: 123 }) }),
+      rpc: fakeRpc(),
+    });
     const response = await app.inject({ method: "GET", url: "/health" });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ status: "ok", version: VERSION, network: "testnet" });
+    expect(response.json()).toEqual({
+      status: "ok",
+      version: VERSION,
+      network: "testnet",
+      indexed_to_ledger: 123,
+    });
+  });
+
+  it("answers UPSTREAM_UNAVAILABLE when PostgreSQL is down", async () => {
+    app = buildServer(config, {
+      logger: false,
+      db: fakeDb({
+        getIndexerState: () =>
+          Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })),
+      }),
+      rpc: fakeRpc(),
+    });
+    const response = await app.inject({ method: "GET", url: "/health" });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({
+      error: { code: "UPSTREAM_UNAVAILABLE", message: "PostgreSQL did not answer" },
+    });
   });
 });
 
 describe("errors", () => {
   it("answers an unknown route with NOT_FOUND", async () => {
-    app = buildServer(config, { logger: false, db: fakeDb() });
+    app = buildServer(config, { logger: false, db: fakeDb(), rpc: fakeRpc() });
     const response = await app.inject({ method: "GET", url: "/nope" });
 
     expect(response.statusCode).toBe(404);
@@ -46,7 +73,7 @@ describe("errors", () => {
   });
 
   it("hides internal error details behind INTERNAL", async () => {
-    app = buildServer(config, { logger: false, db: fakeDb() });
+    app = buildServer(config, { logger: false, db: fakeDb(), rpc: fakeRpc() });
     app.get("/boom", () => {
       throw new Error("database password is hunter2");
     });

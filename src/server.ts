@@ -4,8 +4,10 @@ import { createAuthHooks } from "./auth/hooks.js";
 import { registerAuthRoutes } from "./auth/routes.js";
 import type { Config } from "./config.js";
 import { registerConsentRoutes } from "./consents/routes.js";
+import { registerMemberRoutes } from "./members/routes.js";
 import type { CreditDb } from "./db/index.js";
 import { AppError, isConnectionError, type ErrorCode } from "./errors.js";
+import type { RecordRpc } from "./rpc/client.js";
 
 export type { ErrorCode };
 
@@ -20,12 +22,27 @@ const errorBody = (code: ErrorCode, message: string) => ({ error: { code, messag
 const healthResponse = {
   200: {
     type: "object",
-    required: ["status", "version", "network"],
+    required: ["status", "version", "network", "indexed_to_ledger"],
     additionalProperties: false,
     properties: {
       status: { type: "string", const: "ok" },
       version: { type: "string" },
       network: { type: "string", enum: ["testnet", "mainnet"] },
+      indexed_to_ledger: { type: "integer", minimum: 0 },
+    },
+  },
+  503: {
+    type: "object",
+    required: ["error"],
+    properties: {
+      error: {
+        type: "object",
+        required: ["code", "message"],
+        properties: {
+          code: { type: "string", const: "UPSTREAM_UNAVAILABLE" },
+          message: { type: "string" },
+        },
+      },
     },
   },
 } as const;
@@ -33,6 +50,7 @@ const healthResponse = {
 export interface ServerOptions {
   logger?: boolean;
   db: CreditDb;
+  rpc: Pick<RecordRpc, "getSummary">;
 }
 
 export function buildServer(config: Config, options: ServerOptions): FastifyInstance {
@@ -40,15 +58,26 @@ export function buildServer(config: Config, options: ServerOptions): FastifyInst
     logger: options.logger === false ? false : { level: config.LOG_LEVEL },
   });
 
-  app.get("/health", { schema: { response: healthResponse } }, () => ({
-    status: "ok" as const,
-    version: VERSION,
-    network: config.STELLAR_NETWORK,
-  }));
+  app.get("/health", { schema: { response: healthResponse } }, async (_request, reply) => {
+    try {
+      const state = await options.db.getIndexerState();
+      return {
+        status: "ok" as const,
+        version: VERSION,
+        network: config.STELLAR_NETWORK,
+        indexed_to_ledger: state.last_ledger ?? 0,
+      };
+    } catch {
+      return reply
+        .code(503)
+        .send(errorBody("UPSTREAM_UNAVAILABLE", "PostgreSQL did not answer"));
+    }
+  });
 
   registerAuthRoutes(app, config);
   const hooks = createAuthHooks(config, options.db);
   registerConsentRoutes(app, config, options.db, hooks);
+  registerMemberRoutes(app, config, options.db, options.rpc, hooks);
 
   app.setNotFoundHandler((request, reply) =>
     reply.code(404).send(errorBody("NOT_FOUND", `No route for ${request.method} ${request.url}`)),
