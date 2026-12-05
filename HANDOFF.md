@@ -2,38 +2,47 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Status
 
 Owner accounts: the GitHub organization `kolocred-labs` has two owners, **OTimileyin** and **Pafekzy**. Work done by agents for OTimileyin is committed as `OTimileyin <279148355+OTimileyin@users.noreply.github.com>`; Pafekzy commits his own work under his own account. No AI co-author lines; merges are done locally (`docs/standards/11-wave-launch.md`, Part A).
 
-M0 bootstrap is done: `docs/API.md` is complete, the service starts with validated configuration and answers `GET /health`, the container runs as a non-root user, and CI runs lint, typecheck, tests, build, a container check, `npm audit` and a gitleaks scan.
+M0 and M2 are implemented. M2 is on the branch `m2-credit-api`, not yet pushed or opened as a pull request. The contracts' M1 is live on testnet.
 
 ## Done in the last session
 
-- `docs/API.md`: guarantees (no own score, no consent no data, verifiable consents, access log, nothing personal), configuration, errors, SEP-10 sign-in, the SEP-53 consent message, consent and member routes, indexer and tables.
-- Config, health route, error format and shutdown; Docker image and compose with PostgreSQL; CI; licence and code of conduct.
-- Decisions: relay the contract's summary, signed consents, the service stack.
+- Config: `DATABASE_URL`, `RECORD_CONTRACT_ID`, `INDEX_START_LEDGER`, `AUTH_SIGNING_SECRET`, `AUTH_HOME_DOMAIN`, `JWT_SECRET` and the three numeric settings, all validated at start-up.
+- PostgreSQL: seven numbered migrations, an advisory-locked runner, typed queries, and a PostgreSQL service in CI.
+- SEP-10 sign-in and HS256 tokens; lender status re-read from the database on every request.
+- Consents: SEP-53 message and signature check, expiry and nonce rules, member and lender listing. Deletion and rate limiting are left as Wave issues.
+- Indexer: `circle_registered`, `logged` and `finished` decoded from fake RPC pages in tests; idempotent on `(tx_hash, event_index)`; cursor stored with each page.
+- Member data: summary simulated from `record.summary(member)`, history and circles from the index, consent attached for lenders, every lender decision logged; member-only access log.
+- `/health` reports `indexed_to_ledger` and answers `503` when PostgreSQL is down.
+- Docker image carries the migrations; compose starts PostgreSQL; README, architecture, changelog and decisions updated.
+- Local checks: lint, typecheck, 57 tests and build pass. `docker compose up --build` answered `{"status":"ok",...,"indexed_to_ledger":6082750}` and the indexer stored the live testnet events (3 circles, 28 entries, 5 finishes).
 
 ## In progress
 
-- Nothing uncommitted.
+- Nothing uncommitted. The branch is ready to push.
 
 ## Next step
 
-M2 waits for the contracts' M1 (the `record` events and `summary` view on testnet). Then, in this order: migrations and `src/db/`; the indexer; SEP-10 sign-in and tokens; `npm run lender:add`; consents (grant and list); the summary route with the access log; tests for an expired consent, a revoked consent, an unregistered lender and a member reading another member's log.
+Push `m2-credit-api`, open the pull request into `main` (title `M2: credit API`), then have an owner merge it locally with `git merge --no-ff`. After that, M3 is the app repo.
 
 ## Open questions
 
-- Which repos or issues Pafekzy takes on, so two people never change the same files at once (suggested: this repo's M2).
+- Which repos or issues Pafekzy takes on, so two people never change the same files at once.
 - Where the service is hosted for the Wave demo (a free container host with PostgreSQL), decided at launch.
+- Whether history needs pagination before the Wave demo; it is currently unbounded and is a starter issue.
 
 ## Things that will bite you
 
-- Savings circles are already well covered in Drips Wave (Ajosave, OpenAjo, CircleUp, Moistello, EsuStellar and others). KoloCred stands out on the trustworthy record and consented lender access; keep this service's guarantees in `docs/API.md` intact.
 - Use npm 10 (`npx npm@10 install`) when changing dependencies, so the lockfile stays version 3 and CI's `npm ci` accepts it.
-- Stellar RPC keeps events for about 7 days on testnet; the indexer must not be down longer than that.
+- Stellar RPC keeps events for about 7 days on testnet; the indexer must not be down longer than that, and it stops rather than skipping a gap.
+- `event_index` is the suffix of the RPC event id, not the page position (see `docs/DECISIONS.md`).
+- Tests need PostgreSQL: `docker compose up -d db` and a `kolocred_test` database.
+- `.env` is ignored; generate `AUTH_SIGNING_SECRET` and `JWT_SECRET` rather than reusing any value from a session.
 
 ## Do not change without asking
 
