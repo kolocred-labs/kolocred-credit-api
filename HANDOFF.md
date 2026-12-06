@@ -2,13 +2,13 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 ## Status
 
 Owner accounts: the GitHub organization `kolocred-labs` has two owners, **OTimileyin** and **Pafekzy**. Work done by agents for OTimileyin is committed as `OTimileyin <279148355+OTimileyin@users.noreply.github.com>`; Pafekzy commits his own work under his own account. No AI co-author lines; merges are done locally (`docs/standards/11-wave-launch.md`, Part A).
 
-M0 and M2 are implemented. M2 is on the branch `m2-credit-api`, not yet pushed or opened as a pull request. The contracts' M1 is live on testnet.
+M0 and M2 are done and merged to `main` (pull request #1, 2026-12-05). The contracts' M1 is live on testnet and the member app's M3 is live at https://kolocred-app.vercel.app. Launch: 11 Wave issues are open here (#2-#12); the threat model is in `kolocred-contracts/docs/THREAT_MODEL.md`; the application answers are in `wave-orgs/kolocred/drips-application-answers.txt`.
 
 ## Done in the last session
 
@@ -24,17 +24,18 @@ M0 and M2 are implemented. M2 is on the branch `m2-credit-api`, not yet pushed o
 
 ## In progress
 
-- Nothing uncommitted. The branch is ready to push.
+- Nothing uncommitted.
 
 ## Next step
 
-Push `m2-credit-api`, open the pull request into `main` (title `M2: credit API`), then have an owner merge it locally with `git merge --no-ff`. After that, M3 is the app repo.
+1. Host the service for testnet (issue #10) with CORS for the app's web origin (issue #4), so the app's Lender access works on the web.
+2. Review contributors' pull requests for the Wave issues; merge locally with `--no-ff`.
 
 ## Open questions
 
 - Which repos or issues Pafekzy takes on, so two people never change the same files at once.
 - Where the service is hosted for the Wave demo (a free container host with PostgreSQL), decided at launch.
-- Whether history needs pagination before the Wave demo; it is currently unbounded and is a starter issue.
+- History is unbounded until issue #5 lands.
 
 ## Things that will bite you
 
