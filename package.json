@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "KoloCred credit API: indexes the savings record and serves it to lenders with the member's consent.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kolocred-labs/kolocred-credit-api.git"
+  },
+  "homepage": "https://github.com/kolocred-labs/kolocred-credit-api#readme",
+  "bugs": {
+    "url": "https://github.com/kolocred-labs/kolocred-credit-api/issues"
+  },
   "private": true,
   "type": "module",
   "engines": {
