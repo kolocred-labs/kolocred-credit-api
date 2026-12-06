@@ -116,7 +116,7 @@ Indexer tests use fake RPC pages built with the Stellar SDK; they do not touch t
 
 ## Contributing
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `docs/API.md` first, in its own commit, then the code and tests. Report security problems privately through the Security tab ([`SECURITY.md`](SECURITY.md)).
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `docs/API.md` first, in its own commit, then the code and tests. Report security problems privately through the Security tab ([`SECURITY.md`](SECURITY.md)); known attacks and open problems are in the [threat model](https://github.com/kolocred-labs/kolocred-contracts/blob/main/docs/THREAT_MODEL.md).
 
 ## Documents
 
