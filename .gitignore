@@ -10,3 +10,7 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Rust and contract build output, if ever added here.
+target/
+*.wasm
