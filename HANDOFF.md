@@ -2,7 +2,7 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-06
+Last updated: 2026-12-08
 
 ## Status
 
@@ -21,6 +21,7 @@ M0 and M2 are done and merged to `main` (pull request #1, 2026-12-05). The contr
 - `/health` reports `indexed_to_ledger` and answers `503` when PostgreSQL is down.
 - Docker image carries the migrations; compose starts PostgreSQL; README, architecture, changelog and decisions updated.
 - Local checks: lint, typecheck, 57 tests and build pass. `docker compose up --build` answered `{"status":"ok",...,"indexed_to_ledger":6082750}` and the indexer stored the live testnet events (3 circles, 28 entries, 5 finishes).
+- README now carries the organization logo and a factual link to the owner's public Stellar Quest education NFT profile.
 
 ## In progress
 

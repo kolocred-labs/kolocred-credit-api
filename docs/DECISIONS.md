@@ -2,6 +2,13 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-08: Public organization branding and education reference
+
+- Status: accepted
+- Context: the organization profile and project READMEs need a visible, factual pointer to the owner's Stellar education evidence for the Wave application.
+- Decision: embed the shared KoloCred Labs SVG logo and link to the owner's public Stellar Quest education NFT profile, while making no additional credential, endorsement or audit claims.
+- Consequences: the Quest page remains the source of truth for its contents; the organization avatar still has to be selected separately in GitHub settings.
+
 ## 2026-12-05: The indexer uses the RPC event id suffix as `event_index`
 
 - Status: accepted

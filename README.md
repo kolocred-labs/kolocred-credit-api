@@ -1,8 +1,16 @@
 # kolocred-credit-api
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/kolocred-labs/.github/main/brand/kolocred-labs-logo.svg" alt="KoloCred Labs logo" width="180" />
+</p>
+
 The credit API of **KoloCred**: it indexes each member's on-chain savings record and lets a lender read it, only with that member's signed consent.
 
 Members of a KoloCred savings circle (Ajo, Esusu, chama, tontine) build an append-only record of every contribution, on time, late or missed, in the [`record` contract](https://github.com/kolocred-labs/kolocred-contracts). Many of them have no credit file. This service turns that record into evidence a lender can use, while keeping the member in charge of who sees it.
+
+## Owner's Stellar education profile
+
+[Pafekzy's public Stellar Quest education NFT profile](https://quest.stellar.org/profile/1287193992890683463) is included as an external education reference for this Stellar project. Verify any NFT or education details on the linked page; this link does not imply an endorsement, audit, or additional credential.
 
 ## What it guarantees
 
