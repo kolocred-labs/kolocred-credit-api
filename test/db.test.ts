@@ -197,3 +197,80 @@ describe("index", () => {
     ]);
   });
 });
+
+describe("summary pagination", () => {
+  it("pages 250 history entries and 250 finished circles with at most 100 per page and no duplicates", async () => {
+    const pagedMember = Keypair.random().publicKey();
+    const bulkEvents: IndexedEvent[] = [];
+
+    for (let i = 1; i <= 250; i += 1) {
+      const c = Keypair.random().publicKey();
+      const idx = String(i).padStart(6, "0");
+      bulkEvents.push(
+        {
+          kind: "circle_registered",
+          circle: c,
+          ledger: 1000 + i,
+          txHash: `tx-pc-${idx}`,
+          eventIndex: `c-${idx}`,
+        },
+        {
+          kind: "logged",
+          circle: c,
+          member: pagedMember,
+          round: 1,
+          outcome: "on_time",
+          amount: "100000000",
+          ledger: 2000 + i,
+          txHash: `tx-pl-${idx}`,
+          eventIndex: `e-${idx}`,
+        },
+        {
+          kind: "finished",
+          circle: c,
+          member: pagedMember,
+          defaulted: false,
+          ledger: 3000 + i,
+          txHash: `tx-pf-${idx}`,
+          eventIndex: `f-${idx}`,
+        },
+      );
+    }
+
+    await db.applyEvents(bulkEvents, "cursor-paged", 4000);
+
+    const seenHistory = new Set<string>();
+    let historyCursor: { ledger: number; eventIndex: string } | undefined;
+    const historyPageSizes: number[] = [];
+    for (;;) {
+      const page = await db.getHistoryPage(pagedMember, 4000, historyCursor, 100);
+      expect(page.items.length).toBeLessThanOrEqual(100);
+      historyPageSizes.push(page.items.length);
+      for (const item of page.items) {
+        seenHistory.add(item.tx_hash);
+      }
+      if (!page.nextCursor) break;
+      const [l, e] = page.nextCursor.split(":");
+      historyCursor = { ledger: Number(l), eventIndex: e ?? "" };
+    }
+    expect(historyPageSizes).toEqual([100, 100, 50]);
+    expect(seenHistory.size).toBe(250);
+
+    const seenCircles = new Set<string>();
+    let circlesCursor: { ledger: number; eventIndex: string } | undefined;
+    const circlePageSizes: number[] = [];
+    for (;;) {
+      const page = await db.getFinishedCirclesPage(pagedMember, 4000, circlesCursor, 100);
+      expect(page.items.length).toBeLessThanOrEqual(100);
+      circlePageSizes.push(page.items.length);
+      for (const item of page.items) {
+        seenCircles.add(item.circle);
+      }
+      if (!page.nextCursor) break;
+      const [l, e] = page.nextCursor.split(":");
+      circlesCursor = { ledger: Number(l), eventIndex: e ?? "" };
+    }
+    expect(circlePageSizes).toEqual([100, 100, 50]);
+    expect(seenCircles.size).toBe(250);
+  });
+});

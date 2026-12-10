@@ -64,6 +64,16 @@ export interface FinishedCircleRow {
   tx_hash: string;
 }
 
+export interface LedgerCursor {
+  ledger: number;
+  eventIndex: string;
+}
+
+export interface PageResult<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
 export interface IndexerStateRow {
   cursor: string | null;
   last_ledger: number | null;

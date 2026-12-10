@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthHooks } from "../auth/hooks.js";
 import type { Config } from "../config.js";
 import type { CreditDb } from "../db/index.js";
+import type { LedgerCursor } from "../db/types.js";
 import { AppError } from "../errors.js";
 import type { RecordRpc } from "../rpc/client.js";
 
@@ -10,8 +11,31 @@ interface AddressParams {
   address: string;
 }
 
+interface SummaryQuery {
+  history_before?: string;
+  circles_before?: string;
+}
+
 interface AccessLogQuery {
   before?: string;
+}
+
+const cursorPattern = /^(\d+):([0-9A-Za-z_-]+)$/;
+
+function parseLedgerCursor(raw: string | undefined, paramName: string): LedgerCursor | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const match = cursorPattern.exec(raw);
+  if (!match) {
+    throw AppError.invalidParams(`${paramName} must be a valid <ledger>:<event_index> cursor`);
+  }
+  const ledger = Number(match[1]);
+  const eventIndex = match[2];
+  if (!Number.isSafeInteger(ledger) || ledger < 0 || !eventIndex) {
+    throw AppError.invalidParams(`${paramName} must be a valid <ledger>:<event_index> cursor`);
+  }
+  return { ledger, eventIndex };
 }
 
 function validateAddress(address: string): void {
@@ -42,6 +66,14 @@ export function registerMemberRoutes(
           additionalProperties: false,
           properties: { address: { type: "string" } },
         },
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            history_before: { type: "string" },
+            circles_before: { type: "string" },
+          },
+        },
       },
     },
     async (request) => {
@@ -51,6 +83,9 @@ export function registerMemberRoutes(
       }
       const { address } = request.params as AddressParams;
       validateAddress(address);
+      const query = request.query as SummaryQuery;
+      const historyBefore = parseLedgerCursor(query.history_before, "history_before");
+      const circlesBefore = parseLedgerCursor(query.circles_before, "circles_before");
 
       if (!auth.isLender && auth.account !== address) {
         throw AppError.forbidden("Members may only read their own record");
@@ -87,9 +122,9 @@ export function registerMemberRoutes(
         throw AppError.upstreamUnavailable("Stellar RPC did not answer");
       }
       const { summary: record, ledger } = summary;
-      const [history, circles, indexer] = await Promise.all([
-        db.getHistory(address, ledger),
-        db.getFinishedCircles(address, ledger),
+      const [historyPage, circlesPage, indexer] = await Promise.all([
+        db.getHistoryPage(address, ledger, historyBefore, 100),
+        db.getFinishedCirclesPage(address, ledger, circlesBefore, 100),
         db.getIndexerState(),
       ]);
 
@@ -98,7 +133,7 @@ export function registerMemberRoutes(
         summary: record,
         read_at_ledger: ledger,
         record_contract: config.RECORD_CONTRACT_ID,
-        history: history.map((entry) => ({
+        history: historyPage.items.map((entry) => ({
           circle: entry.circle,
           round: entry.round,
           outcome: entry.outcome,
@@ -106,13 +141,17 @@ export function registerMemberRoutes(
           ledger: entry.ledger,
           tx_hash: entry.tx_hash,
         })),
-        circles: circles.map((circle) => ({
+        circles: circlesPage.items.map((circle) => ({
           circle: circle.circle,
           finished: true,
           defaulted: circle.defaulted,
           ledger: circle.ledger,
           tx_hash: circle.tx_hash,
         })),
+        next: {
+          history: historyPage.nextCursor,
+          circles: circlesPage.nextCursor,
+        },
         indexed_to_ledger: indexer.last_ledger ?? 0,
         ...(consent
           ? { consent: { id: consent.id, message: consent.message, signature: consent.signature } }
