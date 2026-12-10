@@ -7,6 +7,7 @@ export function fakeDb(overrides: Partial<CreditDb> = {}): CreditDb {
   const base: CreditDb = {
     isLender: () => Promise.resolve(false),
     addLender: () => notUsed("addLender"),
+    removeLender: () => notUsed("removeLender"),
     insertConsent: () => notUsed("insertConsent"),
     listConsentsForMember: () => Promise.resolve([]),
     listActiveConsentsForLender: () => Promise.resolve([]),

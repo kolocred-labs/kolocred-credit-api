@@ -272,3 +272,78 @@ describe("GET /members/:address/access-log", () => {
     expect(response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
   });
 });
+
+describe("removed lender enforcement", () => {
+  it("immediately refuses a removed lender with FORBIDDEN, blocks new consents, preserves history, and allows restore", async () => {
+    const tempLender = Keypair.random();
+    await db.addLender(tempLender.publicKey(), "Temp Lender");
+    const tempToken = await tokenFor(config, tempLender.publicKey());
+
+    const consentId = randomUUID();
+    await db.insertConsent({
+      id: consentId,
+      member: member.publicKey(),
+      lender: tempLender.publicKey(),
+      scope: "summary",
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      nonce: randomUUID().replaceAll("-", ""),
+      message: "KoloCred consent v1",
+      signature: "c2lnbmF0dXJl",
+    });
+
+    const allowed = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(tempToken),
+    });
+    expect(allowed.statusCode).toBe(200);
+
+    const removed = await db.removeLender(tempLender.publicKey());
+    expect(removed?.removed_at).toBeInstanceOf(Date);
+    expect(await db.isLender(tempLender.publicKey())).toBe(false);
+
+    const refusedSummary = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(tempToken),
+    });
+    expect(refusedSummary.statusCode).toBe(403);
+    expect(refusedSummary.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+
+    const refusedConsents = await app.inject({
+      method: "GET",
+      url: "/lender/consents",
+      headers: auth(tempToken),
+    });
+    expect(refusedConsents.statusCode).toBe(403);
+    expect(refusedConsents.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+
+    const grantBlocked = await app.inject({
+      method: "POST",
+      url: "/consents",
+      headers: auth(memberToken),
+      payload: {
+        lender: tempLender.publicKey(),
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+        nonce: randomUUID().replaceAll("-", ""),
+        signature: "c2lnbmF0dXJl",
+      },
+    });
+    expect(grantBlocked.statusCode).toBe(400);
+    expect(grantBlocked.json()).toMatchObject({
+      error: { code: "INVALID_PARAMS", message: "lender is not registered" },
+    });
+
+    // Historical consents and access-log entries remain intact.
+    const memberConsents = await db.listConsentsForMember(member.publicKey());
+    expect(memberConsents.some((c) => c.id === consentId)).toBe(true);
+    const accessLog = await db.listAccessLog(member.publicKey());
+    expect(accessLog.some((e) => e.lender === tempLender.publicKey())).toBe(true);
+
+    // Re-adding restores the lender and marks restored=true.
+    const restored = await db.addLender(tempLender.publicKey(), "Temp Lender Restored");
+    expect(restored.restored).toBe(true);
+    expect(restored.removed_at).toBeNull();
+    expect(await db.isLender(tempLender.publicKey())).toBe(true);
+  });
+});
