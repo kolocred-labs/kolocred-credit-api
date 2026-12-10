@@ -77,7 +77,7 @@ Members and lenders sign in the same way, with [SEP-10](https://github.com/stell
 
 The token is a JWT (HS256, `JWT_SECRET`) with `sub` = the account and `exp`. A token says who the caller is, not what they may read: whether the account is a lender, and which consents it holds, is checked against the database on every request, so a revoked consent or a removed lender stops working at once.
 
-**Lenders** are accounts the operator registered in the `lenders` table with `npm run lender:add -- <address> <name>` (M2). Any other account is treated as a member.
+**Lenders** are accounts the operator registered in the `lenders` table with `npm run lender:add -- <address> <name>` (M2) and may deactivate immediately with `npm run lender:remove -- <address>` (restorable via `lender:add`). Any other or removed account is treated as a member.
 
 ## Consents
 
@@ -204,7 +204,7 @@ Created by numbered SQL files in `migrations/`, applied in order at start-up (M2
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `lenders` | `address` PK, `name`, `added_at` | Managed by the operator |
+| `lenders` | `address` PK, `name`, `added_at`, `removed_at` | Managed by the operator; `removed_at` disables access immediately |
 | `consents` | `id` UUID PK, `member`, `lender` FK, `scope`, `expires_at`, `nonce`, `message`, `signature`, `created_at`, `revoked_at` | Unique `(member, nonce)`; index on `(lender, member)` |
 | `access_log` | `id` bigserial PK, `member`, `lender`, `route`, `allowed`, `reason`, `at` | Append-only; index on `(member, id desc)` |
 | `circles` | `circle` PK, `ledger`, `tx_hash` | From `circle_registered` |
