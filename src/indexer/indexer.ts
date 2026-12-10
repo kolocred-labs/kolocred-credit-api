@@ -1,5 +1,6 @@
 import { rpc } from "@stellar/stellar-sdk";
 import type { Config } from "../config.js";
+import type { MetricsRegistry } from "../metrics.js";
 import type { CreditDb } from "../db/index.js";
 import type { RecordRpc } from "../rpc/client.js";
 import { decodeRecordEvent } from "./decode.js";
@@ -26,6 +27,7 @@ export class RecordIndexer {
     private readonly db: CreditDb,
     private readonly rpcClient: Pick<RecordRpc, "getEvents">,
     logger: IndexerLogger,
+    private readonly metrics?: MetricsRegistry,
   ) {
     this.filters = [{ type: "contract", contractIds: [config.RECORD_CONTRACT_ID] }];
     this.logger = logger;
@@ -48,22 +50,30 @@ export class RecordIndexer {
 
   /** Fetch and store one page; returns how many contract events it held. */
   async pollOnce(): Promise<number> {
-    const state = await this.db.getIndexerState();
-    const request: rpc.Api.GetEventsRequest = state.cursor
-      ? { filters: this.filters, cursor: state.cursor, limit: PAGE_LIMIT }
-      : {
-          filters: this.filters,
-          startLedger: this.config.INDEX_START_LEDGER,
-          limit: PAGE_LIMIT,
-        };
+    try {
+      const state = await this.db.getIndexerState();
+      const request: rpc.Api.GetEventsRequest = state.cursor
+        ? { filters: this.filters, cursor: state.cursor, limit: PAGE_LIMIT }
+        : {
+            filters: this.filters,
+            startLedger: this.config.INDEX_START_LEDGER,
+            limit: PAGE_LIMIT,
+          };
 
-    const response = await this.rpcClient.getEvents(request);
-    const events = response.events
-      .map((event) => decodeRecordEvent(event))
-      .filter((event) => event !== null);
+      const response = await this.rpcClient.getEvents(request);
+      const events = response.events
+        .map((event) => decodeRecordEvent(event))
+        .filter((event) => event !== null);
 
-    await this.db.applyEvents(events, response.cursor, response.latestLedger);
-    return response.events.length;
+      await this.db.applyEvents(events, response.cursor, response.latestLedger);
+      const lastProcessed = events.reduce((max, event) => Math.max(max, event.ledger), 0);
+      const indexedToLedger = events.length === 0 ? response.latestLedger : lastProcessed;
+      this.metrics?.recordIndexerPoll(response.latestLedger, indexedToLedger);
+      return response.events.length;
+    } catch (error) {
+      this.metrics?.recordIndexerError();
+      throw error;
+    }
   }
 
   private async loop(): Promise<void> {
