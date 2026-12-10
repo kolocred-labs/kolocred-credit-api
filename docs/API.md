@@ -125,7 +125,7 @@ A consent is **active** when `revoked_at` is null and `expires_at` is later than
 
 | Route | Auth | Response | M |
 | --- | --- | --- | --- |
-| `GET /members/:address/summary` | lender with an active consent from `:address`, or the member themself | `200` the record below | M2 |
+| `GET /members/:address/summary` | lender with an active consent from `:address`, or the member themself | `200` the record below; at most 100 `history` entries and 100 `circles` per page, `?history_before=<cursor>&circles_before=<cursor>` for next pages | M2 |
 | `GET /members/:address/access-log` | the member themself | `200 { entries: [...] }`, newest first, at most 100 per page, `?before=<id>` for the next page | M2 |
 
 `GET /members/:address/summary` response:
@@ -156,13 +156,18 @@ A consent is **active** when `revoked_at` is null and `expires_at` is later than
   "circles": [
     { "circle": "C...", "finished": true, "defaulted": false, "ledger": 1231000, "tx_hash": "c3d4..." }
   ],
+  "next": {
+    "history": "1230001:0000000001",
+    "circles": null
+  },
   "indexed_to_ledger": 1234560,
   "consent": { "id": "...", "message": "...", "signature": "..." }
 }
 ```
 
 - `summary` is the result of simulating `record.summary(member)` at `read_at_ledger`. Amounts are strings in the asset's smallest unit (7 decimals: `"100000000"` is 10 USDC), because they can exceed JavaScript's safe integers.
-- `history` and `circles` come from the index, newest first, up to `indexed_to_ledger`. `outcome` is `on_time`, `late` or `missed`.
+- `history` and `circles` come from the index, newest first, up to `read_at_ledger`, capped at **100** items per response. `outcome` is `on_time`, `late` or `missed`.
+- `next` holds stable keyset cursors (`<ledger>:<event_index>`) for `history` and `circles`, or `null` when no further items exist. Pass them as `?history_before=<cursor>` and `?circles_before=<cursor>` to fetch older pages. A malformed cursor returns `400 INVALID_PARAMS`. Every page requested by a lender is logged in `access_log`.
 - `consent` is present when a lender calls, so the lender keeps proof of the member's agreement.
 
 Every call to this route by a lender, allowed or not, adds an access-log entry. An access-log entry:

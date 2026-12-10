@@ -54,8 +54,9 @@ interface SummaryBody {
   summary: RecordSummary;
   read_at_ledger: number;
   record_contract: string;
-  history: { circle: string; round: number; outcome: string; amount: string; ledger: number }[];
+  history: { circle: string; round: number; outcome: string; amount: string; ledger: number; tx_hash: string }[];
   circles: { circle: string; finished: boolean; defaulted: boolean; ledger: number }[];
+  next: { history: string | null; circles: string | null };
   indexed_to_ledger: number;
   consent?: { id: string; message: string; signature: string };
 }
@@ -141,8 +142,94 @@ describe("GET /members/:address/summary", () => {
     expect(body.circles).toEqual([
       { circle, finished: true, defaulted: false, ledger: 202, tx_hash: "tx-finished" },
     ]);
+    expect(body.next).toEqual({ history: null, circles: null });
     expect(body.indexed_to_ledger).toBe(202);
     expect(body.consent).toBeUndefined();
+  });
+
+  it("rejects a malformed cursor with 400 INVALID_PARAMS", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary?history_before=not-a-cursor`,
+      headers: auth(memberToken),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+
+    const response2 = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary?circles_before=abc:123`,
+      headers: auth(memberToken),
+    });
+    expect(response2.statusCode).toBe(400);
+    expect(response2.json()).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+  });
+
+  it("pages 250 entries via next cursors and logs every lender page read", async () => {
+    const pagedMember = Keypair.random();
+    const pagedEvents: IndexedEvent[] = [];
+    for (let i = 1; i <= 250; i += 1) {
+      const c = Keypair.random().publicKey();
+      const idx = String(i).padStart(4, "0");
+      pagedEvents.push(
+        {
+          kind: "circle_registered",
+          circle: c,
+          ledger: 300 + i,
+          txHash: `tx-mc-${idx}`,
+          eventIndex: `mc-${idx}`,
+        },
+        {
+          kind: "logged",
+          circle: c,
+          member: pagedMember.publicKey(),
+          round: 1,
+          outcome: "on_time",
+          amount: "100000000",
+          ledger: 300 + i,
+          txHash: `tx-ml-${idx}`,
+          eventIndex: `ml-${idx}`,
+        },
+      );
+    }
+    await db.applyEvents(pagedEvents, "cursor-m250", 900);
+    await db.insertConsent({
+      id: randomUUID(),
+      member: pagedMember.publicKey(),
+      lender: lender.publicKey(),
+      scope: "summary",
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      nonce: randomUUID().replaceAll("-", ""),
+      message: "KoloCred consent v1",
+      signature: "c2lnbmF0dXJl",
+    });
+
+    const seenTx = new Set<string>();
+    let cursor: string | null = null;
+    let pages = 0;
+    for (;;) {
+      const qs: string = cursor !== null ? `?history_before=${encodeURIComponent(cursor)}` : "";
+      const url = `/members/${pagedMember.publicKey()}/summary${qs}`;
+      const res = await app.inject({
+        method: "GET",
+        url,
+        headers: auth(lenderToken),
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<SummaryBody>();
+      expect(body.history.length).toBeLessThanOrEqual(100);
+      for (const item of body.history) {
+        seenTx.add(item.tx_hash);
+      }
+      pages += 1;
+      cursor = body.next.history;
+      if (!cursor) break;
+    }
+
+    expect(pages).toBe(3);
+    expect(seenTx.size).toBe(250);
+    const accessLog = await db.listAccessLog(pagedMember.publicKey());
+    expect(accessLog).toHaveLength(3);
   });
 
   it("refuses a member reading another member's record", async () => {

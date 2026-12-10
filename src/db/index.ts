@@ -6,7 +6,9 @@ import type {
   FinishedCircleRow,
   IndexedEvent,
   IndexerStateRow,
+  LedgerCursor,
   LenderRow,
+  PageResult,
   NewAccessLog,
   NewConsent,
 } from "./types.js";
@@ -24,6 +26,8 @@ export interface CreditDb {
   getIndexerState(): Promise<IndexerStateRow>;
   getHistory(member: string, upto: number): Promise<EntryRow[]>;
   getFinishedCircles(member: string, upto: number): Promise<FinishedCircleRow[]>;
+  getHistoryPage(member: string, upto: number, before?: LedgerCursor, limit?: number): Promise<PageResult<EntryRow>>;
+  getFinishedCirclesPage(member: string, upto: number, before?: LedgerCursor, limit?: number): Promise<PageResult<FinishedCircleRow>>;
   applyEvents(events: IndexedEvent[], cursor: string, latestLedger: number): Promise<void>;
   close(): Promise<void>;
 }
@@ -175,6 +179,90 @@ export class PgCreditDb implements CreditDb {
        ORDER BY ledger DESC, event_index DESC`,
       [member, upto],
     );
+  }
+
+  async getHistoryPage(
+    member: string,
+    upto: number,
+    before?: LedgerCursor,
+    limit = 100,
+  ): Promise<PageResult<EntryRow>> {
+    const fetchLimit = Math.max(1, Math.min(limit, 100)) + 1;
+    const rows = before
+      ? await this.query<EntryRow & { event_index: string }>(
+          `SELECT circle, round, outcome, amount::text AS amount, ledger, tx_hash, event_index
+           FROM entries
+           WHERE member = $1
+             AND ledger <= $2
+             AND (ledger < $3 OR (ledger = $3 AND event_index < $4))
+           ORDER BY ledger DESC, event_index DESC
+           LIMIT $5`,
+          [member, upto, before.ledger, before.eventIndex, fetchLimit],
+        )
+      : await this.query<EntryRow & { event_index: string }>(
+          `SELECT circle, round, outcome, amount::text AS amount, ledger, tx_hash, event_index
+           FROM entries
+           WHERE member = $1 AND ledger <= $2
+           ORDER BY ledger DESC, event_index DESC
+           LIMIT $3`,
+          [member, upto, fetchLimit],
+        );
+
+    const hasMore = rows.length === fetchLimit;
+    const pageRows = hasMore ? rows.slice(0, fetchLimit - 1) : rows;
+    const last = hasMore ? pageRows[pageRows.length - 1] : undefined;
+    return {
+      items: pageRows.map(({ circle, round, outcome, amount, ledger, tx_hash }) => ({
+        circle,
+        round,
+        outcome,
+        amount,
+        ledger,
+        tx_hash,
+      })),
+      nextCursor: last ? `${String(last.ledger)}:${last.event_index}` : null,
+    };
+  }
+
+  async getFinishedCirclesPage(
+    member: string,
+    upto: number,
+    before?: LedgerCursor,
+    limit = 100,
+  ): Promise<PageResult<FinishedCircleRow>> {
+    const fetchLimit = Math.max(1, Math.min(limit, 100)) + 1;
+    const rows = before
+      ? await this.query<FinishedCircleRow & { event_index: string }>(
+          `SELECT circle, defaulted, ledger, tx_hash, event_index
+           FROM finishes
+           WHERE member = $1
+             AND ledger <= $2
+             AND (ledger < $3 OR (ledger = $3 AND event_index < $4))
+           ORDER BY ledger DESC, event_index DESC
+           LIMIT $5`,
+          [member, upto, before.ledger, before.eventIndex, fetchLimit],
+        )
+      : await this.query<FinishedCircleRow & { event_index: string }>(
+          `SELECT circle, defaulted, ledger, tx_hash, event_index
+           FROM finishes
+           WHERE member = $1 AND ledger <= $2
+           ORDER BY ledger DESC, event_index DESC
+           LIMIT $3`,
+          [member, upto, fetchLimit],
+        );
+
+    const hasMore = rows.length === fetchLimit;
+    const pageRows = hasMore ? rows.slice(0, fetchLimit - 1) : rows;
+    const last = hasMore ? pageRows[pageRows.length - 1] : undefined;
+    return {
+      items: pageRows.map(({ circle, defaulted, ledger, tx_hash }) => ({
+        circle,
+        defaulted,
+        ledger,
+        tx_hash,
+      })),
+      nextCursor: last ? `${String(last.ledger)}:${last.event_index}` : null,
+    };
   }
 
   async applyEvents(events: IndexedEvent[], cursor: string, latestLedger: number): Promise<void> {
