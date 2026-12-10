@@ -7,7 +7,7 @@ import { buildServer } from "./server.js";
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
-  const db = new PgCreditDb(config.DATABASE_URL);
+  const db = new PgCreditDb(config.DATABASE_URL, { signingSecret: config.AUTH_SIGNING_SECRET });
   await migrate(db.pool);
   const rpc = new StellarRecordRpc(config);
   const app = buildServer(config, { db, rpc });

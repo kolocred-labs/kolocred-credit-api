@@ -1,4 +1,9 @@
 import { Pool, types, type QueryResultRow } from "pg";
+import {
+  GENESIS_PREV_HASH,
+  hashAccessLogEntry,
+  signAccessLogHash,
+} from "../access-log/signing.js";
 import type {
   AccessLogRow,
   ConsentRow,
@@ -37,12 +42,17 @@ const consentColumns = `
 
 export class PgCreditDb implements CreditDb {
   readonly pool: Pool;
+  private readonly signingSecret: string | undefined;
 
-  constructor(connectionString: string, options: { max?: number } = {}) {
+  constructor(
+    connectionString: string,
+    options: { max?: number; signingSecret?: string } = {},
+  ) {
     this.pool = new Pool({
       connectionString,
       max: options.max ?? 10,
     });
+    this.signingSecret = options.signingSecret;
   }
 
   async query<T extends QueryResultRow>(text: string, params: unknown[] = []): Promise<T[]> {
@@ -126,17 +136,67 @@ export class PgCreditDb implements CreditDb {
   }
 
   async logAccess(entry: NewAccessLog): Promise<void> {
-    await this.query(
-      `INSERT INTO access_log (member, lender, route, allowed, reason)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [entry.member, entry.lender, entry.route, entry.allowed, entry.reason],
-    );
+    const signingSecret = entry.signingSecret ?? this.signingSecret;
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000);
+    if (!signingSecret) {
+      await this.query(
+        `INSERT INTO access_log (member, lender, route, allowed, reason, at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [entry.member, entry.lender, entry.route, entry.allowed, entry.reason, at],
+      );
+      return;
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [entry.member]);
+      const prevRows = await client.query<{ hash: string | null }>(
+        `SELECT hash FROM access_log
+         WHERE member = $1 AND hash IS NOT NULL
+         ORDER BY id DESC
+         LIMIT 1`,
+        [entry.member],
+      );
+      const prevHash = prevRows.rows[0]?.hash ?? GENESIS_PREV_HASH;
+      const hash = hashAccessLogEntry({
+        member: entry.member,
+        lender: entry.lender,
+        route: entry.route,
+        allowed: entry.allowed,
+        reason: entry.reason,
+        at,
+        prevHash,
+      });
+      const signature = signAccessLogHash(hash, signingSecret);
+      await client.query(
+        `INSERT INTO access_log (member, lender, route, allowed, reason, at, prev_hash, hash, signature)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          entry.member,
+          entry.lender,
+          entry.route,
+          entry.allowed,
+          entry.reason,
+          at,
+          prevHash,
+          hash,
+          signature,
+        ],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async listAccessLog(member: string, before?: number): Promise<AccessLogRow[]> {
     if (before === undefined) {
       return this.query<AccessLogRow>(
-        `SELECT id, member, lender, route, allowed, reason, at FROM access_log
+        `SELECT id, member, lender, route, allowed, reason, at, prev_hash, hash, signature FROM access_log
          WHERE member = $1
          ORDER BY id DESC
          LIMIT 100`,
@@ -144,7 +204,7 @@ export class PgCreditDb implements CreditDb {
       );
     }
     return this.query<AccessLogRow>(
-      `SELECT id, member, lender, route, allowed, reason, at FROM access_log
+      `SELECT id, member, lender, route, allowed, reason, at, prev_hash, hash, signature FROM access_log
        WHERE member = $1 AND id < $2
        ORDER BY id DESC
        LIMIT 100`,
