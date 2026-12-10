@@ -32,6 +32,10 @@ const ConfigSchema = z.object({
   TOKEN_TTL_SECS: z.coerce.number().int().positive().default(3600),
   CONSENT_MAX_DAYS: z.coerce.number().int().positive().default(365),
   INDEX_POLL_SECS: z.coerce.number().int().positive().default(10),
+  METRICS_TOKEN: z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    z.string().min(1).optional(),
+  ),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

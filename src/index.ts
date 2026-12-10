@@ -2,6 +2,7 @@ import { ConfigError, loadConfig } from "./config.js";
 import { PgCreditDb } from "./db/index.js";
 import { migrate } from "./db/migrate.js";
 import { RecordIndexer } from "./indexer/indexer.js";
+import { MetricsRegistry } from "./metrics.js";
 import { StellarRecordRpc } from "./rpc/client.js";
 import { buildServer } from "./server.js";
 
@@ -10,8 +11,9 @@ async function main(): Promise<void> {
   const db = new PgCreditDb(config.DATABASE_URL);
   await migrate(db.pool);
   const rpc = new StellarRecordRpc(config);
-  const app = buildServer(config, { db, rpc });
-  const indexer = new RecordIndexer(config, db, rpc, app.log);
+  const metrics = new MetricsRegistry();
+  const app = buildServer(config, { db, rpc, metrics });
+  const indexer = new RecordIndexer(config, db, rpc, app.log, metrics);
 
   const shutdown = (signal: string) => {
     app.log.info({ signal }, "shutting down");
