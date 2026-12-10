@@ -64,6 +64,11 @@ export interface FinishedCircleRow {
   tx_hash: string;
 }
 
+export interface MemberNetwork {
+  co_members: number;
+  co_member_circles_median: number;
+}
+
 export interface IndexerStateRow {
   cursor: string | null;
   last_ledger: number | null;
