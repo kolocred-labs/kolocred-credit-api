@@ -9,6 +9,7 @@ import type {
   LenderRow,
   NewAccessLog,
   NewConsent,
+  RevokeConsentResult,
 } from "./types.js";
 
 /** The database operations the service needs; tests can pass a real or fake one. */
@@ -19,6 +20,7 @@ export interface CreditDb {
   listConsentsForMember(member: string): Promise<ConsentRow[]>;
   listActiveConsentsForLender(lender: string): Promise<ConsentRow[]>;
   findActiveConsent(member: string, lender: string): Promise<ConsentRow | null>;
+  revokeConsent(id: string, member: string): Promise<RevokeConsentResult>;
   logAccess(entry: NewAccessLog): Promise<void>;
   listAccessLog(member: string, before?: number): Promise<AccessLogRow[]>;
   getIndexerState(): Promise<IndexerStateRow>;
@@ -123,6 +125,28 @@ export class PgCreditDb implements CreditDb {
       [member, lender],
     );
     return rows[0] ?? null;
+  }
+
+  async revokeConsent(id: string, member: string): Promise<RevokeConsentResult> {
+    const updated = await this.query<ConsentRow>(
+      `UPDATE consents
+       SET revoked_at = now()
+       WHERE id = $1 AND member = $2 AND revoked_at IS NULL
+       RETURNING ${consentColumns}`,
+      [id, member],
+    );
+    const revoked = updated[0];
+    if (revoked) {
+      return { status: "revoked", consent: revoked };
+    }
+    const existing = await this.query<{ revoked_at: Date | null }>(
+      `SELECT revoked_at FROM consents WHERE id = $1 AND member = $2`,
+      [id, member],
+    );
+    if (existing[0]?.revoked_at) {
+      return { status: "already_revoked" };
+    }
+    return { status: "not_found" };
   }
 
   async logAccess(entry: NewAccessLog): Promise<void> {

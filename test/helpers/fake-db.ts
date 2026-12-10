@@ -11,6 +11,7 @@ export function fakeDb(overrides: Partial<CreditDb> = {}): CreditDb {
     listConsentsForMember: () => Promise.resolve([]),
     listActiveConsentsForLender: () => Promise.resolve([]),
     findActiveConsent: () => Promise.resolve(null),
+    revokeConsent: () => notUsed("revokeConsent"),
     logAccess: () => Promise.resolve(),
     listAccessLog: () => Promise.resolve([]),
     getIndexerState: () => Promise.resolve({ cursor: null, last_ledger: null }),

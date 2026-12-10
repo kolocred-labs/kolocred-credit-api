@@ -50,6 +50,10 @@ export class AppError extends Error {
     return new AppError("NO_CONSENT", "No active consent from this member for this lender");
   }
 
+  static notFound(message = "Resource not found"): AppError {
+    return new AppError("NOT_FOUND", message);
+  }
+
   static conflict(message: string): AppError {
     return new AppError("CONFLICT", message);
   }

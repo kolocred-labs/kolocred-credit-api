@@ -242,3 +242,77 @@ describe("GET /lender/consents", () => {
     expect(response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
   });
 });
+
+describe("DELETE /consents/:id", () => {
+  it("lets the granting member revoke an active consent", async () => {
+    const created = (await grant()).json<{ id: string; revoked_at: string | null }>();
+    expect(created.revoked_at).toBeNull();
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/consents/${created.id}`,
+      headers: { authorization: `Bearer ${memberToken}` },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json<{ id: string; revoked_at: string | null }>();
+    expect(body.id).toBe(created.id);
+    expect(typeof body.revoked_at).toBe("string");
+  });
+
+  it("returns CONFLICT when revoking an already-revoked consent", async () => {
+    const created = (await grant()).json<{ id: string }>();
+    const first = await app.inject({
+      method: "DELETE",
+      url: `/consents/${created.id}`,
+      headers: { authorization: `Bearer ${memberToken}` },
+    });
+    expect(first.statusCode).toBe(200);
+
+    const second = await app.inject({
+      method: "DELETE",
+      url: `/consents/${created.id}`,
+      headers: { authorization: `Bearer ${memberToken}` },
+    });
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toMatchObject({ error: { code: "CONFLICT" } });
+  });
+
+  it("returns NOT_FOUND for another member's consent without revealing existence", async () => {
+    const created = (await grant()).json<{ id: string }>();
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/consents/${created.id}`,
+      headers: { authorization: `Bearer ${outsiderToken}` },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+  });
+
+  it("returns NOT_FOUND for an unknown or malformed consent id", async () => {
+    const missing = await app.inject({
+      method: "DELETE",
+      url: `/consents/${randomUUID()}`,
+      headers: { authorization: `Bearer ${memberToken}` },
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+
+    const malformed = await app.inject({
+      method: "DELETE",
+      url: "/consents/not-a-uuid",
+      headers: { authorization: `Bearer ${memberToken}` },
+    });
+    expect(malformed.statusCode).toBe(404);
+    expect(malformed.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+  });
+
+  it("returns UNAUTHORIZED without a session token", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/consents/${randomUUID()}`,
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+  });
+});
