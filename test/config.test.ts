@@ -25,6 +25,7 @@ describe("loadConfig", () => {
       TOKEN_TTL_SECS: 3600,
       CONSENT_MAX_DAYS: 365,
       INDEX_POLL_SECS: 10,
+      RATE_LIMIT_PER_MINUTE: 60,
     });
   });
 
@@ -85,5 +86,15 @@ describe("loadConfig", () => {
 
   it("rejects a missing DATABASE_URL", () => {
     expect(() => loadConfig({ ...valid, DATABASE_URL: "" })).toThrow(ConfigError);
+  });
+
+  it("reads RATE_LIMIT_PER_MINUTE when given and rejects invalid values", () => {
+    const config = loadConfig({ ...valid, RATE_LIMIT_PER_MINUTE: "120" });
+    expect(config.RATE_LIMIT_PER_MINUTE).toBe(120);
+    expect(() => loadConfig({ ...valid, RATE_LIMIT_PER_MINUTE: "0" })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...valid, RATE_LIMIT_PER_MINUTE: "-5" })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...valid, RATE_LIMIT_PER_MINUTE: "not-a-number" })).toThrow(
+      ConfigError,
+    );
   });
 });

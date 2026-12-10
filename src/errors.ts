@@ -54,6 +54,10 @@ export class AppError extends Error {
     return new AppError("CONFLICT", message);
   }
 
+  static rateLimited(message = "Too many requests"): AppError {
+    return new AppError("RATE_LIMITED", message);
+  }
+
   static upstreamUnavailable(message = "An upstream service did not answer"): AppError {
     return new AppError("UPSTREAM_UNAVAILABLE", message);
   }
