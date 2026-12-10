@@ -94,3 +94,9 @@ Architecture and product decisions for this repo, newest first. Add an entry whe
 - Decision: `esusuproof` for the organization and `esusuproof-credit-api` for this repo.
 - Reason: on 2026-11-28 no GitHub account, organization or repo used the name, and no Stellar Wave repo did.
 - Consequences: re-check right before creating the organization; names can be taken at any time.
+
+## Signed hash-chained access log
+
+- **Canonical format**: Versioned newline-delimited key-value payload (`KoloCred access-log v1`) hashed with SHA-256 and signed as an Ed25519 signature over the 32-byte digest using `AUTH_SIGNING_SECRET`.
+- **Concurrency safety**: Inserts acquire a transaction-scoped PostgreSQL advisory lock (`pg_advisory_xact_lock(hashtext(member))`) before reading the latest `hash` for that member and inserting the next row, preventing forked chains under concurrent lender reads.
+- **Backwards compatibility**: `prev_hash`, `hash`, and `signature` are nullable columns added via `migrations/008_sign_access_log.sql`. Legacy rows remain unsigned (`null`), and `scripts/verify-access-log.ts` reports the ID where the signed chain begins.

@@ -6,7 +6,8 @@ import type { PgCreditDb } from "../src/db/index.js";
 import type { IndexedEvent } from "../src/db/types.js";
 import type { RecordSummary, SummaryResult } from "../src/rpc/client.js";
 import { testApp } from "./helpers/app.js";
-import { testConfig, tokenFor } from "./helpers/auth.js";
+import { verifyAccessLogChain } from "../src/access-log/signing.js";
+import { signingKeypair, testConfig, tokenFor } from "./helpers/auth.js";
 import { freshDb } from "./helpers/database.js";
 import { fakeRpc } from "./helpers/fake-rpc.js";
 
@@ -259,6 +260,52 @@ describe("GET /members/:address/access-log", () => {
     expect(body.entries).toHaveLength(2);
     expect(body.entries[0]).toMatchObject({ allowed: true, reason: null });
     expect(body.entries[1]).toMatchObject({ allowed: false, reason: "NO_CONSENT" });
+  });
+
+  it("returns signed hash-chained entries verifiable with the service public key", async () => {
+    await addConsent(new Date(Date.now() + 60 * 60 * 1000));
+    await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(lenderToken),
+    });
+    await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(lenderToken),
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/access-log`,
+      headers: auth(memberToken),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json<{
+      entries: {
+        id: number;
+        lender: string;
+        route: string;
+        allowed: boolean;
+        reason: string | null;
+        at: string;
+        prev_hash: string | null;
+        hash: string | null;
+        signature: string | null;
+      }[];
+    }>();
+    expect(body.entries).toHaveLength(2);
+    expect(body.entries[0]?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.entries[0]?.prev_hash).toBe(body.entries[1]?.hash);
+    expect(body.entries[0]?.signature).toBeTruthy();
+
+    const verified = verifyAccessLogChain(
+      member.publicKey(),
+      body.entries,
+      signingKeypair.publicKey(),
+    );
+    expect(verified).toMatchObject({ ok: true, checked: 2, unsignedCount: 0 });
   });
 
   it("refuses a member reading another member's access log", async () => {

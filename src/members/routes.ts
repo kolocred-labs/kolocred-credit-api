@@ -65,6 +65,7 @@ export function registerMemberRoutes(
             route: "summary",
             allowed: false,
             reason: "NO_CONSENT",
+            signingSecret: config.AUTH_SIGNING_SECRET,
           });
           throw AppError.noConsent();
         }
@@ -74,6 +75,7 @@ export function registerMemberRoutes(
           route: "summary",
           allowed: true,
           reason: null,
+          signingSecret: config.AUTH_SIGNING_SECRET,
         });
       }
 
@@ -168,6 +170,9 @@ export function registerMemberRoutes(
           allowed: entry.allowed,
           reason: entry.reason,
           at: iso(entry.at),
+          prev_hash: entry.prev_hash,
+          hash: entry.hash,
+          signature: entry.signature,
         })),
       };
     },

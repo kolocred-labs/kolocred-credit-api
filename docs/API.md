@@ -168,10 +168,37 @@ A consent is **active** when `revoked_at` is null and `expires_at` is later than
 Every call to this route by a lender, allowed or not, adds an access-log entry. An access-log entry:
 
 ```json
-{ "id": 42, "lender": "G...", "route": "summary", "allowed": true, "reason": null, "at": "2026-12-10T09:31:02Z" }
+{
+  "id": 42,
+  "lender": "G...",
+  "route": "summary",
+  "allowed": true,
+  "reason": null,
+  "at": "2026-12-10T09:31:02Z",
+  "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "hash": "a1b2...64-hex...",
+  "signature": "base64-ed25519..."
+}
 ```
 
 `reason` is `NO_CONSENT` when refused.
+
+Each new access-log entry is hash-chained per member and signed with `AUTH_SIGNING_SECRET` (whose public key is published in SEP-10 challenges). Legacy rows created before signing was enabled have `prev_hash`, `hash`, and `signature` set to `null`.
+
+Canonical hash input (UTF-8, `\n` line separator, no trailing newline):
+
+```text
+KoloCred access-log v1
+member:<member>
+lender:<lender>
+route:<route>
+allowed:<true|false>
+reason:<reason or empty string>
+at:<RFC 3339 UTC timestamp at seconds precision>
+prev_hash:<64-char lowercase hex previous hash, or 64 zeros for the first signed entry>
+```
+
+`hash` is the lowercase hex SHA-256 of the canonical string; `signature` is the base64 Ed25519 signature over the 32-byte raw digest. Verify a member's log with `npx tsx scripts/verify-access-log.ts <api-url> <member-address> <token> <service-public-key>`.
 
 ## Health
 

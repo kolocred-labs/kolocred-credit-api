@@ -38,6 +38,9 @@ export interface AccessLogRow {
   allowed: boolean;
   reason: string | null;
   at: Date;
+  prev_hash: string | null;
+  hash: string | null;
+  signature: string | null;
 }
 
 export interface NewAccessLog {
@@ -46,6 +49,7 @@ export interface NewAccessLog {
   route: string;
   allowed: boolean;
   reason: string | null;
+  signingSecret?: string;
 }
 
 export interface EntryRow {

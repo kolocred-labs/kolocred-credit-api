@@ -3,6 +3,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PgCreditDb } from "../src/db/index.js";
 import type { IndexedEvent, NewConsent } from "../src/db/types.js";
+import { verifyAccessLogChain } from "../src/access-log/signing.js";
 import { freshDb } from "./helpers/database.js";
 
 let db: PgCreditDb;
@@ -195,5 +196,74 @@ describe("index", () => {
     expect(finishes).toEqual([
       { circle, defaulted: false, ledger: 102, tx_hash: "tx-finished" },
     ]);
+  });
+});
+
+describe("signed access log chain", () => {
+  it("produces a valid hash chain under concurrent writes and detects deleted or edited rows", async () => {
+    const signing = Keypair.random();
+    const chainMember = Keypair.random().publicKey();
+
+    // Insert a legacy unsigned row first to verify chainStartId reporting.
+    await db.logAccess({
+      member: chainMember,
+      lender,
+      route: "summary",
+      allowed: true,
+      reason: null,
+    });
+
+    // Two concurrent signed writes for the same member must serialize into one valid chain.
+    await Promise.all([
+      db.logAccess({
+        member: chainMember,
+        lender,
+        route: "summary",
+        allowed: true,
+        reason: null,
+        signingSecret: signing.secret(),
+      }),
+      db.logAccess({
+        member: chainMember,
+        lender,
+        route: "summary",
+        allowed: false,
+        reason: "NO_CONSENT",
+        signingSecret: signing.secret(),
+      }),
+    ]);
+
+    await db.logAccess({
+      member: chainMember,
+      lender,
+      route: "summary",
+      allowed: true,
+      reason: null,
+      signingSecret: signing.secret(),
+    });
+
+    const entries = await db.listAccessLog(chainMember);
+    expect(entries).toHaveLength(4);
+
+    const ok = verifyAccessLogChain(chainMember, entries, signing.publicKey());
+    expect(ok).toMatchObject({ ok: true, checked: 3, unsignedCount: 1 });
+    expect(ok.chainStartId).not.toBeNull();
+
+    // Deleting a middle signed entry breaks the chain and names the next entry.
+    const sorted = [...entries].sort((a, b) => Number(a.id) - Number(b.id));
+    const [e0, e1, e2, e3] = sorted;
+    if (!e0 || !e1 || !e2 || !e3) throw new Error("expected 4 entries");
+    const withoutMiddle = [e0, e1, e3];
+    const deletedCheck = verifyAccessLogChain(chainMember, withoutMiddle, signing.publicKey());
+    expect(deletedCheck.ok).toBe(false);
+    expect(deletedCheck.failedEntryId).toBe(Number(e3.id));
+    expect(deletedCheck.error).toContain("prev_hash mismatch");
+
+    // Editing a signed entry's fields breaks the hash check and names that entry.
+    const edited = sorted.map((row, i) => (i === 2 ? { ...row, allowed: !row.allowed } : row));
+    const editedCheck = verifyAccessLogChain(chainMember, edited, signing.publicKey());
+    expect(editedCheck.ok).toBe(false);
+    expect(editedCheck.failedEntryId).toBe(Number(e2.id));
+    expect(editedCheck.error).toContain("hash mismatch");
   });
 });
