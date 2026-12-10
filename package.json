@@ -23,7 +23,8 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lender:add": "tsx scripts/lender-add.ts"
+    "lender:add": "tsx scripts/lender-add.ts",
+    "events:record": "tsx scripts/record-events.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
