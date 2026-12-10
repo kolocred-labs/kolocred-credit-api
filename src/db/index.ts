@@ -7,6 +7,7 @@ import type {
   IndexedEvent,
   IndexerStateRow,
   LenderRow,
+  MemberCircleRow,
   NewAccessLog,
   NewConsent,
 } from "./types.js";
@@ -24,6 +25,7 @@ export interface CreditDb {
   getIndexerState(): Promise<IndexerStateRow>;
   getHistory(member: string, upto: number): Promise<EntryRow[]>;
   getFinishedCircles(member: string, upto: number): Promise<FinishedCircleRow[]>;
+  listMemberCircles(member: string, before?: number): Promise<MemberCircleRow[]>;
   applyEvents(events: IndexedEvent[], cursor: string, latestLedger: number): Promise<void>;
   close(): Promise<void>;
 }
@@ -174,6 +176,44 @@ export class PgCreditDb implements CreditDb {
        WHERE member = $1 AND ledger <= $2
        ORDER BY ledger DESC, event_index DESC`,
       [member, upto],
+    );
+  }
+
+  async listMemberCircles(member: string, before?: number): Promise<MemberCircleRow[]> {
+    if (before === undefined) {
+      return this.query<MemberCircleRow>(
+        `SELECT
+           e.circle,
+           MIN(e.ledger) AS first_ledger,
+           MAX(e.ledger) AS last_ledger,
+           (f.circle IS NOT NULL) AS finished,
+           COALESCE(f.defaulted, false) AS defaulted
+         FROM entries e
+         LEFT JOIN finishes f
+           ON f.circle = e.circle AND f.member = e.member
+         WHERE e.member = $1
+         GROUP BY e.circle, f.circle, f.defaulted
+         ORDER BY MAX(e.ledger) DESC, e.circle ASC
+         LIMIT 100`,
+        [member],
+      );
+    }
+    return this.query<MemberCircleRow>(
+      `SELECT
+         e.circle,
+         MIN(e.ledger) AS first_ledger,
+         MAX(e.ledger) AS last_ledger,
+         (f.circle IS NOT NULL) AS finished,
+         COALESCE(f.defaulted, false) AS defaulted
+       FROM entries e
+       LEFT JOIN finishes f
+         ON f.circle = e.circle AND f.member = e.member
+       WHERE e.member = $1
+       GROUP BY e.circle, f.circle, f.defaulted
+       HAVING MAX(e.ledger) < $2
+       ORDER BY MAX(e.ledger) DESC, e.circle ASC
+       LIMIT 100`,
+      [member, before],
     );
   }
 

@@ -97,3 +97,11 @@ export interface FinishedEvent extends IndexedEventBase {
 }
 
 export type IndexedEvent = CircleRegisteredEvent | LoggedEvent | FinishedEvent;
+
+export interface MemberCircleRow {
+  circle: string;
+  first_ledger: number;
+  last_ledger: number;
+  finished: boolean;
+  defaulted: boolean;
+}

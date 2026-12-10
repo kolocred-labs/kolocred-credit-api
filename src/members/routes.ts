@@ -172,4 +172,55 @@ export function registerMemberRoutes(
       };
     },
   );
+
+  app.get(
+    "/members/:address/circles",
+    {
+      preHandler: hooks.authenticate,
+      schema: {
+        params: {
+          type: "object",
+          required: ["address"],
+          additionalProperties: false,
+          properties: { address: { type: "string" } },
+        },
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          properties: { before: { type: "string" } },
+        },
+      },
+    },
+    async (request) => {
+      const auth = request.auth;
+      if (!auth) {
+        throw AppError.unauthorized();
+      }
+      const { address } = request.params as AddressParams;
+      validateAddress(address);
+      if (auth.isLender || auth.account !== address) {
+        throw AppError.forbidden("Members may only read their own circles");
+      }
+
+      const { before } = request.query as AccessLogQuery;
+      let beforeLedger: number | undefined;
+      if (before !== undefined) {
+        beforeLedger = Number(before);
+        if (!Number.isInteger(beforeLedger) || beforeLedger <= 0) {
+          throw AppError.invalidParams("before must be a positive integer");
+        }
+      }
+
+      const circles = await db.listMemberCircles(address, beforeLedger);
+      return {
+        circles: circles.map((row) => ({
+          circle: row.circle,
+          first_ledger: row.first_ledger,
+          last_ledger: row.last_ledger,
+          finished: row.finished,
+          defaulted: row.defaulted,
+        })),
+      };
+    },
+  );
 }

@@ -272,3 +272,141 @@ describe("GET /members/:address/access-log", () => {
     expect(response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
   });
 });
+
+describe("GET /members/:address/circles", () => {
+  it("lists every circle the member has entries in, newest first, with finished/defaulted flags and paging", async () => {
+    const activeCircle = Keypair.random().publicKey();
+    const defaultedCircle = Keypair.random().publicKey();
+    await db.applyEvents(
+      [
+        { kind: "circle_registered", circle: activeCircle, ledger: 300, txHash: "tx-c2", eventIndex: "0" },
+        {
+          kind: "logged",
+          circle: activeCircle,
+          member: member.publicKey(),
+          round: 1,
+          outcome: "on_time",
+          amount: "50000000",
+          ledger: 301,
+          txHash: "tx-c2-r1",
+          eventIndex: "0",
+        },
+        {
+          kind: "logged",
+          circle: activeCircle,
+          member: member.publicKey(),
+          round: 2,
+          outcome: "late",
+          amount: "50000000",
+          ledger: 310,
+          txHash: "tx-c2-r2",
+          eventIndex: "0",
+        },
+        { kind: "circle_registered", circle: defaultedCircle, ledger: 250, txHash: "tx-c3", eventIndex: "0" },
+        {
+          kind: "logged",
+          circle: defaultedCircle,
+          member: member.publicKey(),
+          round: 1,
+          outcome: "missed",
+          amount: "50000000",
+          ledger: 251,
+          txHash: "tx-c3-r1",
+          eventIndex: "0",
+        },
+        {
+          kind: "finished",
+          circle: defaultedCircle,
+          member: member.publicKey(),
+          defaulted: true,
+          ledger: 252,
+          txHash: "tx-c3-fin",
+          eventIndex: "0",
+        },
+      ],
+      "cursor-circles",
+      310,
+    );
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/circles`,
+      headers: auth(memberToken),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json<{
+      circles: {
+        circle: string;
+        first_ledger: number;
+        last_ledger: number;
+        finished: boolean;
+        defaulted: boolean;
+      }[];
+    }>();
+    expect(body.circles).toEqual([
+      {
+        circle: activeCircle,
+        first_ledger: 301,
+        last_ledger: 310,
+        finished: false,
+        defaulted: false,
+      },
+      {
+        circle: defaultedCircle,
+        first_ledger: 251,
+        last_ledger: 251,
+        finished: true,
+        defaulted: true,
+      },
+      {
+        circle,
+        first_ledger: 201,
+        last_ledger: 201,
+        finished: true,
+        defaulted: false,
+      },
+    ]);
+
+    const paged = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/circles?before=310`,
+      headers: auth(memberToken),
+    });
+    expect(paged.statusCode).toBe(200);
+    expect(paged.json<{ circles: { circle: string }[] }>().circles.map((c) => c.circle)).toEqual([
+      defaultedCircle,
+      circle,
+    ]);
+  });
+
+  it("refuses a lender even with an active consent and refuses another member", async () => {
+    await addConsent(new Date(Date.now() + 60 * 60 * 1000));
+
+    const lenderResponse = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/circles`,
+      headers: auth(lenderToken),
+    });
+    expect(lenderResponse.statusCode).toBe(403);
+    expect(lenderResponse.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+
+    const strangerResponse = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/circles`,
+      headers: auth(otherMemberToken),
+    });
+    expect(strangerResponse.statusCode).toBe(403);
+    expect(strangerResponse.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+  });
+
+  it("rejects an invalid before cursor with INVALID_PARAMS", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/circles?before=0`,
+      headers: auth(memberToken),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+  });
+});
