@@ -127,6 +127,7 @@ A consent is **active** when `revoked_at` is null and `expires_at` is later than
 | --- | --- | --- | --- |
 | `GET /members/:address/summary` | lender with an active consent from `:address`, or the member themself | `200` the record below | M2 |
 | `GET /members/:address/access-log` | the member themself | `200 { entries: [...] }`, newest first, at most 100 per page, `?before=<id>` for the next page | M2 |
+| `GET /members/:address/circles` | the member themself | `200 { circles: [{ circle, first_ledger, last_ledger, finished, defaulted }] }`, newest first, at most 100 per page, `?before=<ledger>` for the next page | M2 |
 
 `GET /members/:address/summary` response:
 
