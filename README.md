@@ -133,6 +133,7 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `
 | [`docs/API.md`](docs/API.md) | This service's specification |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, trust boundaries and state |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Dated decisions |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Hosting a public testnet instance on Render with managed PostgreSQL |
 | [`docs/PRD.md`](docs/PRD.md) | What the product must do and for whom |
 | [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) | Every repo, milestones and starter issues |
 | [`docs/standards/`](docs/standards/) | Engineering standards shared by every KoloCred repo |

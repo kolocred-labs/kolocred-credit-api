@@ -2,6 +2,15 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-10: Host testnet deployments on Render with managed PostgreSQL
+
+- Status: accepted
+- Context: the API runs locally with Docker Compose and in CI, but lender demos and the member app need a repeatable, zero-cost public testnet host that builds the existing `Dockerfile` and pairs it with managed PostgreSQL 17.
+- Options: Render (Blueprint `render.yaml` with free Docker web service + free managed PostgreSQL 17); Fly.io (requires a credit card on file and self-managed Postgres or paid Managed Postgres); Railway (trial credit expires and requires a paid plan for ongoing hosting).
+- Decision: use Render via a secret-free `render.yaml` Blueprint documented in `docs/DEPLOY.md`.
+- Reason: Render runs the repo's unmodified `Dockerfile`, provisions managed PostgreSQL 17 on the free tier without upfront spend, supports native `/health` checks, and auto-generates `JWT_SECRET` while keeping `AUTH_SIGNING_SECRET` out of git (`sync: false`).
+- Consequences: free web services spin down after 15 minutes of inactivity (pausing background indexing until woken) and free PostgreSQL instances expire after 30 days; upgrading to Starter removes both limits without changing the Blueprint structure.
+
 ## 2026-12-08: Public organization branding and education reference
 
 - Status: accepted
