@@ -94,3 +94,9 @@ Architecture and product decisions for this repo, newest first. Add an entry whe
 - Decision: `esusuproof` for the organization and `esusuproof-credit-api` for this repo.
 - Reason: on 2026-11-28 no GitHub account, organization or repo used the name, and no Stellar Wave repo did.
 - Consequences: re-check right before creating the organization; names can be taken at any time.
+
+## Lender rate limiting
+
+Authenticated lender requests are limited in memory to `RATE_LIMIT_PER_MINUTE` (default `60`) per lender Stellar address over a rolling 60-second window. Requests over the limit receive `429 RATE_LIMITED` with a `retry-after` header (in seconds). Members reading their own data and `/health` are exempt.
+
+An in-memory per-process limiter keeps the single-instance deployment dependency-free. When running multiple API instances behind a load balancer, each process maintains its own window, so a lender's effective limit scales with the instance count; multi-instance deployments should move the counter to a shared store (such as Redis or PostgreSQL) or enforce per-lender limits at the API gateway.

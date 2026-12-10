@@ -44,7 +44,7 @@ Read once from the environment at start-up (`src/config.ts`) and validated; the 
 | `TOKEN_TTL_SECS` | no | `3600` | Lifetime of a session token | M2 |
 | `CONSENT_MAX_DAYS` | no | `365` | Longest expiry a member may grant | M2 |
 | `INDEX_POLL_SECS` | no | `10` | Seconds between indexer polls | M2 |
-| `RATE_LIMIT_PER_MINUTE` | no | `60` | Requests per minute per lender | Issue |
+| `RATE_LIMIT_PER_MINUTE` | no | `60` | Requests per minute per lender (429 `RATE_LIMITED` + `retry-after` header when exceeded; members and `/health` are not limited) | M2 |
 
 ## Errors
 
@@ -62,7 +62,7 @@ Every error response has the same body:
 | `NO_CONSENT` | 403 | A lender asks for a member's data without an active consent |
 | `NOT_FOUND` | 404 | Unknown route or consent id |
 | `CONFLICT` | 409 | The consent is already revoked; a consent with this nonce already exists |
-| `RATE_LIMITED` | 429 | Too many requests |
+| `RATE_LIMITED` | 429 | Lender exceeded `RATE_LIMIT_PER_MINUTE`; includes `retry-after` header (seconds) |
 | `UPSTREAM_UNAVAILABLE` | 503 | Stellar RPC or PostgreSQL did not answer |
 | `INTERNAL` | 500 | Anything else; details go to the log only, never to the client |
 
