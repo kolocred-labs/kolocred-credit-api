@@ -45,6 +45,7 @@ Read once from the environment at start-up (`src/config.ts`) and validated; the 
 | `CONSENT_MAX_DAYS` | no | `365` | Longest expiry a member may grant | M2 |
 | `INDEX_POLL_SECS` | no | `10` | Seconds between indexer polls | M2 |
 | `RATE_LIMIT_PER_MINUTE` | no | `60` | Requests per minute per lender | Issue |
+| `METRICS_TOKEN` | no | | Bearer token protecting `GET /metrics`; when unset, the route is disabled | M2 |
 
 ## Errors
 
@@ -180,6 +181,26 @@ Every call to this route by a lender, allowed or not, adds an access-log entry. 
 | `GET /health` | none | `200 { status: "ok", version, network }` | M0 |
 
 From M2 the response adds `indexed_to_ledger`, and the route answers `503 UPSTREAM_UNAVAILABLE` if PostgreSQL is down.
+
+## Metrics
+
+| Route | Auth | Response | M |
+| --- | --- | --- | --- |
+| `GET /metrics` | `Authorization: Bearer <METRICS_TOKEN>` | `200` Prometheus text exposition format (`text/plain; version=0.0.4`) | M2 |
+
+When `METRICS_TOKEN` is unset, `GET /metrics` is not registered and returns `404 NOT_FOUND`. When set, missing or invalid bearer tokens return `401 UNAUTHORIZED`.
+
+| Metric | Type | Description |
+| --- | --- | --- |
+| `kolocred_indexer_rpc_latest_ledger` | gauge | Latest ledger reported by Stellar RPC on the most recent indexer poll |
+| `kolocred_indexer_indexed_to_ledger` | gauge | Highest ledger persisted by the indexer (`indexer_state.last_ledger`) |
+| `kolocred_indexer_lag_ledgers` | gauge | Difference `max(0, rpc_latest_ledger - indexed_to_ledger)` |
+| `kolocred_indexer_errors_total` | counter | Total indexer poll failures |
+| `kolocred_http_requests_total{method,route,status}` | counter | Total HTTP responses grouped by method, Fastify route template, and status code |
+
+**Suggested alerts**:
+- **Indexer lag > 1 hour**: `kolocred_indexer_lag_ledgers > 720` for 15 minutes (at ~5 seconds per Stellar ledger, 720 ledgers ≈ 1 hour; Stellar RPC retains events for ~7 days).
+- **Sustained indexer errors**: `increase(kolocred_indexer_errors_total[15m]) > 10`.
 
 ## Indexer
 
