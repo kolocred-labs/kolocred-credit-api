@@ -15,6 +15,7 @@ import type {
 export interface CreditDb {
   isLender(address: string): Promise<boolean>;
   addLender(address: string, name: string): Promise<LenderRow>;
+  removeLender(address: string): Promise<LenderRow | null>;
   insertConsent(input: NewConsent): Promise<ConsentRow>;
   listConsentsForMember(member: string): Promise<ConsentRow[]>;
   listActiveConsentsForLender(lender: string): Promise<ConsentRow[]>;
@@ -52,24 +53,40 @@ export class PgCreditDb implements CreditDb {
 
   async isLender(address: string): Promise<boolean> {
     const rows = await this.query<{ exists: boolean }>(
-      "SELECT EXISTS (SELECT 1 FROM lenders WHERE address = $1) AS exists",
+      "SELECT EXISTS (SELECT 1 FROM lenders WHERE address = $1 AND removed_at IS NULL) AS exists",
       [address],
     );
     return rows[0]?.exists ?? false;
   }
 
   async addLender(address: string, name: string): Promise<LenderRow> {
+    const prev = await this.query<{ removed_at: Date | null }>(
+      "SELECT removed_at FROM lenders WHERE address = $1",
+      [address],
+    );
+    const wasRemoved = prev[0]?.removed_at !== null && prev[0]?.removed_at !== undefined;
     const rows = await this.query<LenderRow>(
-      `INSERT INTO lenders (address, name) VALUES ($1, $2)
-       ON CONFLICT (address) DO UPDATE SET name = EXCLUDED.name
-       RETURNING address, name, added_at`,
+      `INSERT INTO lenders (address, name, removed_at) VALUES ($1, $2, NULL)
+       ON CONFLICT (address) DO UPDATE SET name = EXCLUDED.name, removed_at = NULL
+       RETURNING address, name, added_at, removed_at`,
       [address, name],
     );
     const row = rows[0];
     if (!row) {
       throw new Error("lender insert returned no row");
     }
-    return row;
+    return { ...row, restored: wasRemoved };
+  }
+
+  async removeLender(address: string): Promise<LenderRow | null> {
+    const rows = await this.query<LenderRow>(
+      `UPDATE lenders
+       SET removed_at = now()
+       WHERE address = $1 AND removed_at IS NULL
+       RETURNING address, name, added_at, removed_at`,
+      [address],
+    );
+    return rows[0] ?? null;
   }
 
   async insertConsent(input: NewConsent): Promise<ConsentRow> {

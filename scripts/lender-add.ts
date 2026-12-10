@@ -27,7 +27,8 @@ async function main(): Promise<void> {
   try {
     await migrate(db.pool);
     const lender = await db.addLender(address, name);
-    console.log(`Registered lender ${lender.name} (${lender.address})`);
+    const verb = lender.restored ? "Restored" : "Registered";
+    console.log(`${verb} lender ${lender.name} (${lender.address})`);
   } finally {
     await db.close();
   }

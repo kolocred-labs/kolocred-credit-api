@@ -4,6 +4,8 @@ export interface LenderRow {
   address: string;
   name: string;
   added_at: Date;
+  removed_at: Date | null;
+  restored?: boolean;
 }
 
 export interface ConsentRow {
