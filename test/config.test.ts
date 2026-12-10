@@ -25,6 +25,7 @@ describe("loadConfig", () => {
       TOKEN_TTL_SECS: 3600,
       CONSENT_MAX_DAYS: 365,
       INDEX_POLL_SECS: 10,
+      CORS_ORIGINS: [],
     });
   });
 
@@ -85,5 +86,30 @@ describe("loadConfig", () => {
 
   it("rejects a missing DATABASE_URL", () => {
     expect(() => loadConfig({ ...valid, DATABASE_URL: "" })).toThrow(ConfigError);
+  });
+
+  it("parses comma-separated exact CORS_ORIGINS", () => {
+    const config = loadConfig({
+      ...valid,
+      CORS_ORIGINS: "https://kolocred-app.vercel.app, http://localhost:3000",
+    });
+    expect(config.CORS_ORIGINS).toEqual([
+      "https://kolocred-app.vercel.app",
+      "http://localhost:3000",
+    ]);
+  });
+
+  it("rejects wildcards and non-origin paths in CORS_ORIGINS", () => {
+    expect(() => loadConfig({ ...valid, CORS_ORIGINS: "*" })).toThrow(ConfigError);
+    expect(() =>
+      loadConfig({ ...valid, CORS_ORIGINS: "https://*.kolocred.test" }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      loadConfig({ ...valid, CORS_ORIGINS: "https://kolocred-app.vercel.app/" }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      loadConfig({ ...valid, CORS_ORIGINS: "https://kolocred-app.vercel.app/path" }),
+    ).toThrow(ConfigError);
+    expect(() => loadConfig({ ...valid, CORS_ORIGINS: "not-a-url" })).toThrow(ConfigError);
   });
 });
