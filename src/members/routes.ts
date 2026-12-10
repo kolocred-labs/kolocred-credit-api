@@ -87,9 +87,10 @@ export function registerMemberRoutes(
         throw AppError.upstreamUnavailable("Stellar RPC did not answer");
       }
       const { summary: record, ledger } = summary;
-      const [history, circles, indexer] = await Promise.all([
+      const [history, circles, network, indexer] = await Promise.all([
         db.getHistory(address, ledger),
         db.getFinishedCircles(address, ledger),
+        db.getNetworkStats(address, ledger),
         db.getIndexerState(),
       ]);
 
@@ -113,6 +114,7 @@ export function registerMemberRoutes(
           ledger: circle.ledger,
           tx_hash: circle.tx_hash,
         })),
+        network,
         indexed_to_ledger: indexer.last_ledger ?? 0,
         ...(consent
           ? { consent: { id: consent.id, message: consent.message, signature: consent.signature } }

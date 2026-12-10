@@ -16,6 +16,7 @@ export function fakeDb(overrides: Partial<CreditDb> = {}): CreditDb {
     getIndexerState: () => Promise.resolve({ cursor: null, last_ledger: null }),
     getHistory: () => Promise.resolve([]),
     getFinishedCircles: () => Promise.resolve([]),
+    getNetworkStats: () => Promise.resolve({ co_members: 0, co_member_circles_median: 0 }),
     applyEvents: () => Promise.resolve(),
     close: () => Promise.resolve(),
   };

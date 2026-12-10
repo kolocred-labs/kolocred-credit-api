@@ -56,6 +56,7 @@ interface SummaryBody {
   record_contract: string;
   history: { circle: string; round: number; outcome: string; amount: string; ledger: number }[];
   circles: { circle: string; finished: boolean; defaulted: boolean; ledger: number }[];
+  network: { co_members: number; co_member_circles_median: number };
   indexed_to_ledger: number;
   consent?: { id: string; message: string; signature: string };
 }
@@ -141,8 +142,61 @@ describe("GET /members/:address/summary", () => {
     expect(body.circles).toEqual([
       { circle, finished: true, defaulted: false, ledger: 202, tx_hash: "tx-finished" },
     ]);
+    expect(body.network).toEqual({ co_members: 0, co_member_circles_median: 0 });
     expect(body.indexed_to_ledger).toBe(202);
     expect(body.consent).toBeUndefined();
+  });
+
+  it("includes co-member counts without revealing co-member addresses", async () => {
+    const coMember = Keypair.random().publicKey();
+    const extraCircle = Keypair.random().publicKey();
+    await db.applyEvents(
+      [
+        {
+          kind: "circle_registered",
+          circle: extraCircle,
+          ledger: 205,
+          txHash: "tx-extra-c",
+          eventIndex: "10",
+        },
+        {
+          kind: "logged",
+          circle,
+          member: coMember,
+          round: 1,
+          outcome: "on_time",
+          amount: "100000000",
+          ledger: 206,
+          txHash: "tx-co-1",
+          eventIndex: "11",
+        },
+        {
+          kind: "logged",
+          circle: extraCircle,
+          member: coMember,
+          round: 1,
+          outcome: "on_time",
+          amount: "100000000",
+          ledger: 207,
+          txHash: "tx-co-2",
+          eventIndex: "12",
+        },
+      ],
+      "cursor-co",
+      207,
+    );
+    await addConsent(new Date(Date.now() + 60 * 60 * 1000));
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(lenderToken),
+    });
+
+    expect(response.statusCode).toBe(200);
+    const body = response.json<SummaryBody>();
+    expect(body.network).toEqual({ co_members: 1, co_member_circles_median: 2 });
+    expect(response.body).not.toContain(coMember);
   });
 
   it("refuses a member reading another member's record", async () => {

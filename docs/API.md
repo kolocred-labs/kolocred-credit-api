@@ -156,6 +156,10 @@ A consent is **active** when `revoked_at` is null and `expires_at` is later than
   "circles": [
     { "circle": "C...", "finished": true, "defaulted": false, "ledger": 1231000, "tx_hash": "c3d4..." }
   ],
+  "network": {
+    "co_members": 12,
+    "co_member_circles_median": 3
+  },
   "indexed_to_ledger": 1234560,
   "consent": { "id": "...", "message": "...", "signature": "..." }
 }
@@ -163,6 +167,7 @@ A consent is **active** when `revoked_at` is null and `expires_at` is later than
 
 - `summary` is the result of simulating `record.summary(member)` at `read_at_ledger`. Amounts are strings in the asset's smallest unit (7 decimals: `"100000000"` is 10 USDC), because they can exceed JavaScript's safe integers.
 - `history` and `circles` come from the index, newest first, up to `indexed_to_ledger`. `outcome` is `on_time`, `late` or `missed`.
+- `network` summarizes the member's co-membership graph from the `entries` index up to `read_at_ledger`: `co_members` is the count of distinct other addresses that shared at least one circle with the member, and `co_member_circles_median` is the median number of distinct circles those co-members have participated in (`0` when `co_members` is `0`). No co-member addresses are returned—only aggregate counts. High `co_members` with co-members participating across multiple circles makes closed self-dealing rings harder to hide, but these counts do **not** prove unique human identities, sybil resistance, or creditworthiness on their own (one person can still control many accounts across separate circles, and legitimate new members can have low counts).
 - `consent` is present when a lender calls, so the lender keeps proof of the member's agreement.
 
 Every call to this route by a lender, allowed or not, adds an access-log entry. An access-log entry:

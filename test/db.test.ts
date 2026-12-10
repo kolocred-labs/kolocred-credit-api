@@ -197,3 +197,94 @@ describe("index", () => {
     ]);
   });
 });
+
+describe("network stats", () => {
+  it("distinguishes a self-dealing ring from a circle of strangers without leaking addresses", async () => {
+    const ringA = Keypair.random().publicKey();
+    const ringB = Keypair.random().publicKey();
+    const ringC = Keypair.random().publicKey();
+    const ringD = Keypair.random().publicKey();
+    const ring = [ringA, ringB, ringC, ringD];
+    const ringCircles = [Keypair.random().publicKey(), Keypair.random().publicKey()];
+
+    const s0 = Keypair.random().publicKey();
+    const s1 = Keypair.random().publicKey();
+    const s2 = Keypair.random().publicKey();
+    const s3 = Keypair.random().publicKey();
+    const sharedCircle = Keypair.random().publicKey();
+    const ec0 = Keypair.random().publicKey();
+    const ec1 = Keypair.random().publicKey();
+    const ec2 = Keypair.random().publicKey();
+    const ec3 = Keypair.random().publicKey();
+    const ec4 = Keypair.random().publicKey();
+
+    const fixtureEvents: IndexedEvent[] = [];
+    let seq = 1000;
+    const addCircle = (c: string) => {
+      seq += 1;
+      fixtureEvents.push({
+        kind: "circle_registered",
+        circle: c,
+        ledger: 300,
+        txHash: `tx-c-${String(seq)}`,
+        eventIndex: String(seq),
+      });
+    };
+    const addEntry = (c: string, m: string, round: number, ledger = 310) => {
+      seq += 1;
+      fixtureEvents.push({
+        kind: "logged",
+        circle: c,
+        member: m,
+        round,
+        outcome: "on_time",
+        amount: "100000000",
+        ledger,
+        txHash: `tx-e-${String(seq)}`,
+        eventIndex: String(seq),
+      });
+    };
+
+    for (const c of [...ringCircles, sharedCircle, ec0, ec1, ec2, ec3, ec4]) {
+      addCircle(c);
+    }
+
+    // Self-dealing ring: 4 accounts only ever save in the same 2 circles.
+    for (const c of ringCircles) {
+      for (const m of ring) {
+        addEntry(c, m, 1);
+        addEntry(c, m, 2);
+      }
+    }
+
+    // Circle of strangers: s0 shares sharedCircle with s1..s3,
+    // who participate in 1, 3, and 5 total circles respectively (median 3).
+    for (const m of [s0, s1, s2, s3]) {
+      addEntry(sharedCircle, m, 1);
+    }
+    addEntry(ec0, s2, 1);
+    addEntry(ec1, s2, 1);
+    addEntry(ec0, s3, 1);
+    addEntry(ec1, s3, 1);
+    addEntry(ec2, s3, 1);
+    addEntry(ec3, s3, 1);
+
+    // Future entry past upto must not be counted.
+    addEntry(ec4, s1, 1, 900);
+
+    await db.applyEvents(fixtureEvents, "cursor-net", 900);
+
+    expect(await db.getNetworkStats(ringA, 500)).toEqual({
+      co_members: 3,
+      co_member_circles_median: 2,
+    });
+    expect(await db.getNetworkStats(s0, 500)).toEqual({
+      co_members: 3,
+      co_member_circles_median: 3,
+    });
+    expect(await db.getNetworkStats(Keypair.random().publicKey(), 500)).toEqual({
+      co_members: 0,
+      co_member_circles_median: 0,
+    });
+  });
+});

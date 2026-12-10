@@ -7,6 +7,7 @@ import type {
   IndexedEvent,
   IndexerStateRow,
   LenderRow,
+  MemberNetwork,
   NewAccessLog,
   NewConsent,
 } from "./types.js";
@@ -24,6 +25,7 @@ export interface CreditDb {
   getIndexerState(): Promise<IndexerStateRow>;
   getHistory(member: string, upto: number): Promise<EntryRow[]>;
   getFinishedCircles(member: string, upto: number): Promise<FinishedCircleRow[]>;
+  getNetworkStats(member: string, upto: number): Promise<MemberNetwork>;
   applyEvents(events: IndexedEvent[], cursor: string, latestLedger: number): Promise<void>;
   close(): Promise<void>;
 }
@@ -175,6 +177,41 @@ export class PgCreditDb implements CreditDb {
        ORDER BY ledger DESC, event_index DESC`,
       [member, upto],
     );
+  }
+
+  async getNetworkStats(member: string, upto: number): Promise<MemberNetwork> {
+    const rows = await this.query<{ co_members: number; co_member_circles_median: number }>(
+      `WITH member_circles AS (
+         SELECT DISTINCT circle
+         FROM entries
+         WHERE member = $1 AND ledger <= $2
+       ),
+       co_members AS (
+         SELECT DISTINCT e.member
+         FROM entries e
+         JOIN member_circles mc ON mc.circle = e.circle
+         WHERE e.member <> $1 AND e.ledger <= $2
+       ),
+       co_member_counts AS (
+         SELECT cm.member, COUNT(DISTINCT e.circle)::double precision AS circle_count
+         FROM co_members cm
+         JOIN entries e ON e.member = cm.member AND e.ledger <= $2
+         GROUP BY cm.member
+       )
+       SELECT
+         COUNT(*)::int AS co_members,
+         COALESCE(
+           PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY circle_count),
+           0
+         )::double precision AS co_member_circles_median
+       FROM co_member_counts`,
+      [member, upto],
+    );
+    const row = rows[0];
+    return {
+      co_members: row?.co_members ?? 0,
+      co_member_circles_median: row?.co_member_circles_median ?? 0,
+    };
   }
 
   async applyEvents(events: IndexedEvent[], cursor: string, latestLedger: number): Promise<void> {
