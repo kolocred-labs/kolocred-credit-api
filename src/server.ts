@@ -58,6 +58,29 @@ export function buildServer(config: Config, options: ServerOptions): FastifyInst
     logger: options.logger === false ? false : { level: config.LOG_LEVEL },
   });
 
+  const allowedOrigins = new Set(config.CORS_ORIGINS);
+  if (allowedOrigins.size > 0) {
+    const allowedMethods = "GET, POST, DELETE";
+    const allowedHeaders = "authorization, content-type";
+
+    app.addHook("onRequest", (request, reply, done) => {
+      const origin = request.headers.origin;
+      if (typeof origin !== "string" || !allowedOrigins.has(origin)) {
+        done();
+        return;
+      }
+      reply.header("access-control-allow-origin", origin);
+      reply.header("vary", "Origin");
+      if (request.method === "OPTIONS") {
+        reply.header("access-control-allow-methods", allowedMethods);
+        reply.header("access-control-allow-headers", allowedHeaders);
+        void reply.code(204).send();
+        return;
+      }
+      done();
+    });
+  }
+
   app.get("/health", { schema: { response: healthResponse } }, async (_request, reply) => {
     try {
       const state = await options.db.getIndexerState();

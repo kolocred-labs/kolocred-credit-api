@@ -45,6 +45,7 @@ Read once from the environment at start-up (`src/config.ts`) and validated; the 
 | `CONSENT_MAX_DAYS` | no | `365` | Longest expiry a member may grant | M2 |
 | `INDEX_POLL_SECS` | no | `10` | Seconds between indexer polls | M2 |
 | `RATE_LIMIT_PER_MINUTE` | no | `60` | Requests per minute per lender | Issue |
+| `CORS_ORIGINS` | no | empty | Comma-separated exact web origins allowed via CORS (no wildcards); empty disables CORS headers | M2 |
 
 ## Errors
 

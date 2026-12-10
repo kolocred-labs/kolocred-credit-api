@@ -84,3 +84,67 @@ describe("errors", () => {
     expect(response.body).not.toContain("hunter2");
   });
 });
+
+describe("CORS", () => {
+  it("sends no CORS headers when CORS_ORIGINS is empty", async () => {
+    app = buildServer(config, { logger: false, db: fakeDb(), rpc: fakeRpc() });
+    const response = await app.inject({
+      method: "GET",
+      url: "/health",
+      headers: { origin: "https://kolocred-app.vercel.app" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("sets CORS headers for a listed origin and omits them for an unlisted origin", async () => {
+    const corsConfig = { ...config, CORS_ORIGINS: ["https://kolocred-app.vercel.app"] };
+    app = buildServer(corsConfig, { logger: false, db: fakeDb(), rpc: fakeRpc() });
+
+    const allowed = await app.inject({
+      method: "GET",
+      url: "/health",
+      headers: { origin: "https://kolocred-app.vercel.app" },
+    });
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.headers["access-control-allow-origin"]).toBe("https://kolocred-app.vercel.app");
+    expect(allowed.headers.vary).toBe("Origin");
+
+    const refused = await app.inject({
+      method: "GET",
+      url: "/health",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(refused.statusCode).toBe(200);
+    expect(refused.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("answers preflight OPTIONS for a listed origin and refuses unlisted origins", async () => {
+    const corsConfig = { ...config, CORS_ORIGINS: ["https://kolocred-app.vercel.app"] };
+    app = buildServer(corsConfig, { logger: false, db: fakeDb(), rpc: fakeRpc() });
+
+    const preflight = await app.inject({
+      method: "OPTIONS",
+      url: "/consents",
+      headers: {
+        origin: "https://kolocred-app.vercel.app",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization, content-type",
+      },
+    });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers["access-control-allow-origin"]).toBe("https://kolocred-app.vercel.app");
+    expect(preflight.headers["access-control-allow-methods"]).toBe("GET, POST, DELETE");
+    expect(preflight.headers["access-control-allow-headers"]).toBe("authorization, content-type");
+    expect(preflight.headers.vary).toBe("Origin");
+
+    const refused = await app.inject({
+      method: "OPTIONS",
+      url: "/consents",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(refused.statusCode).toBe(404);
+    expect(refused.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+});

@@ -5,6 +5,49 @@ import { z } from "zod";
  * Service configuration, read once from the environment at start-up.
  * Variables are documented in docs/API.md ("Configuration") and .env.example.
  */
+function parseCorsOrigins(raw: string | undefined, ctx: z.RefinementCtx): string[] {
+  if (raw === undefined || raw.trim() === "") {
+    return [];
+  }
+  const origins: string[] = [];
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (trimmed.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "must not contain empty origins",
+      });
+      return z.NEVER;
+    }
+    if (trimmed.includes("*")) {
+      ctx.addIssue({
+        code: "custom",
+        message: `wildcards are not allowed in origin "${trimmed}"`,
+      });
+      return z.NEVER;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      ctx.addIssue({
+        code: "custom",
+        message: `invalid origin "${trimmed}"`,
+      });
+      return z.NEVER;
+    }
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.origin !== trimmed) {
+      ctx.addIssue({
+        code: "custom",
+        message: `origin "${trimmed}" must be an exact http(s) origin without path, query or trailing slash`,
+      });
+      return z.NEVER;
+    }
+    origins.push(parsed.origin);
+  }
+  return origins;
+}
+
 const ConfigSchema = z.object({
   STELLAR_NETWORK: z.enum(["testnet", "mainnet"]),
   STELLAR_RPC_URL: z.url({ protocol: /^https$/, error: "must be an https URL" }),
@@ -32,6 +75,7 @@ const ConfigSchema = z.object({
   TOKEN_TTL_SECS: z.coerce.number().int().positive().default(3600),
   CONSENT_MAX_DAYS: z.coerce.number().int().positive().default(365),
   INDEX_POLL_SECS: z.coerce.number().int().positive().default(10),
+  CORS_ORIGINS: z.string().optional().transform(parseCorsOrigins),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
