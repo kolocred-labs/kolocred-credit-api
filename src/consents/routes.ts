@@ -16,6 +16,12 @@ import { serializeConsent } from "./serialize.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const nonceMessage = "nonce must be 32 hexadecimal characters";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface ConsentIdParams {
+  id: string;
+}
+
 interface ConsentBody {
   lender: string;
   expires_at: string;
@@ -140,6 +146,39 @@ export function registerConsentRoutes(
       }
       const consents = await db.listActiveConsentsForLender(auth.account);
       return { consents: consents.map(serializeConsent) };
+    },
+  );
+
+  app.delete(
+    "/consents/:id",
+    {
+      preHandler: hooks.authenticate,
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          additionalProperties: false,
+          properties: { id: { type: "string" } },
+        },
+      },
+    },
+    async (request) => {
+      const auth = request.auth;
+      if (!auth) {
+        throw AppError.unauthorized();
+      }
+      const { id } = request.params as ConsentIdParams;
+      if (!UUID_RE.test(id)) {
+        throw AppError.notFound("Consent not found");
+      }
+      const result = await db.revokeConsent(id, auth.account);
+      if (result.status === "not_found") {
+        throw AppError.notFound("Consent not found");
+      }
+      if (result.status === "already_revoked") {
+        throw AppError.conflict("Consent is already revoked");
+      }
+      return serializeConsent(result.consent);
     },
   );
 }

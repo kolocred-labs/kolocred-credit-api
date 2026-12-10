@@ -97,3 +97,8 @@ export interface FinishedEvent extends IndexedEventBase {
 }
 
 export type IndexedEvent = CircleRegisteredEvent | LoggedEvent | FinishedEvent;
+
+export type RevokeConsentResult =
+  | { status: "revoked"; consent: ConsentRow }
+  | { status: "already_revoked" }
+  | { status: "not_found" };

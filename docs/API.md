@@ -97,7 +97,7 @@ nonce: <32 hex characters chosen by the app>
 | --- | --- | --- | --- | --- |
 | `POST /consents` | member | `{ lender, expires_at, nonce, signature }`; `signature` is the base64 SEP-53 signature of the message above | `201` the consent | M2 |
 | `GET /consents` | member | | `200 { consents: [...] }`, the member's own, newest first | M2 |
-| `DELETE /consents/:id` | member who granted it | | `200` the consent with `revoked_at` set | Issue |
+| `DELETE /consents/:id` | member who granted it | | `200` the consent with `revoked_at` set | M2 |
 | `GET /lender/consents` | lender | | `200 { consents: [...] }`, active consents granted to this lender | M2 |
 
 `POST /consents` checks that the lender is registered, that `expires_at` is in the future and at most `CONSENT_MAX_DAYS` away, and that the signature verifies for the token's account over the message rebuilt from these fields. The service never signs a consent itself.

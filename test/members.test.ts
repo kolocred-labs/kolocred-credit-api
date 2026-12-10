@@ -213,6 +213,43 @@ describe("GET /members/:address/summary", () => {
     expect(response.json()).toMatchObject({ error: { code: "NO_CONSENT" } });
   });
 
+
+  it("immediately refuses a lender with NO_CONSENT and logs it after DELETE /consents/:id", async () => {
+    const consentId = await addConsent(new Date(Date.now() + 60 * 60 * 1000));
+
+    const beforeRevoke = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(lenderToken),
+    });
+    expect(beforeRevoke.statusCode).toBe(200);
+
+    const revokeResponse = await app.inject({
+      method: "DELETE",
+      url: `/consents/${consentId}`,
+      headers: auth(memberToken),
+    });
+    expect(revokeResponse.statusCode).toBe(200);
+
+    const afterRevoke = await app.inject({
+      method: "GET",
+      url: `/members/${member.publicKey()}/summary`,
+      headers: auth(lenderToken),
+    });
+    expect(afterRevoke.statusCode).toBe(403);
+    expect(afterRevoke.json()).toMatchObject({ error: { code: "NO_CONSENT" } });
+
+    const log = await db.listAccessLog(member.publicKey());
+    expect(log).toHaveLength(2);
+    expect(log[0]).toMatchObject({
+      lender: lender.publicKey(),
+      route: "summary",
+      allowed: false,
+      reason: "NO_CONSENT",
+    });
+    expect(log[1]).toMatchObject({ allowed: true, reason: null });
+  });
+
   it("answers UPSTREAM_UNAVAILABLE without leaking internal details", async () => {
     await addConsent(new Date(Date.now() + 60 * 60 * 1000));
     summaryImpl = () => Promise.reject(new Error("database password is hunter2"));
