@@ -8,10 +8,6 @@ The credit API of **KoloCred**: it indexes each member's on-chain savings record
 
 Members of a KoloCred savings circle (Ajo, Esusu, chama, tontine) build an append-only record of every contribution, on time, late or missed, in the [`record` contract](https://github.com/kolocred-labs/kolocred-contracts). Many of them have no credit file. This service turns that record into evidence a lender can use, while keeping the member in charge of who sees it.
 
-## Owner's Stellar education profile
-
-[Pafekzy's public Stellar Quest education NFT profile](https://quest.stellar.org/profile/1287193992890683463) is included as an external education reference for this Stellar project. Verify any NFT or education details on the linked page; this link does not imply an endorsement, audit, or additional credential.
-
 ## What it guarantees
 
 - **No score of its own.** The summary is the `record` contract's own `summary(member)`, read from the chain on each request. The round-by-round history carries the ledger and transaction of every entry, so a lender can check it on chain.
@@ -124,7 +120,7 @@ Indexer tests use fake RPC pages built with the Stellar SDK; they do not touch t
 
 ## Contributing
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `docs/API.md` first, in its own commit, then the code and tests. Report security problems privately through the Security tab ([`SECURITY.md`](SECURITY.md)); known attacks and open problems are in the [threat model](https://github.com/kolocred-labs/kolocred-contracts/blob/main/docs/THREAT_MODEL.md).
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md). Change `docs/API.md` first, in its own commit, then the code and tests. Report security problems privately through the Security tab ([`SECURITY.md`](SECURITY.md)); known attacks and open problems are in the [threat model](https://github.com/kolocred-labs/kolocred-contracts/blob/main/docs/THREAT_MODEL.md).
 
 ## Documents
 
@@ -141,6 +137,11 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md). Change `
 
 - [`kolocred-contracts`](https://github.com/kolocred-labs/kolocred-contracts): Soroban contracts for circles and the savings record (Rust)
 - [`kolocred-app`](https://github.com/kolocred-labs/kolocred-app): mobile app for members and organizers (React Native, Expo)
+
+## Team
+
+- [OTimileyin](https://github.com/OTimileyin): maintainer
+- [Pafekzy](https://github.com/Pafekzy): maintainer ([Stellar Quest profile](https://quest.stellar.org/profile/1287193992890683463))
 
 ## Licence
 

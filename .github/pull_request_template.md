@@ -4,7 +4,7 @@ Closes #
 
 ## How it was tested
 
-- [ ] Local checks from `AGENTS.md` pass
+- [ ] Local checks from `CONTRIBUTING.md` pass
 - [ ] Tests added or updated for every acceptance criterion
 - [ ] `SPEC.md` / `docs/API.md` updated if the public surface changed
 - [ ] `CHANGELOG.md` updated
