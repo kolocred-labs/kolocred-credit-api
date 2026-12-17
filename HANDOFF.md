@@ -29,6 +29,8 @@ M0 and M2 are done and merged to `main` (pull request #1, 2026-12-05). The contr
 
 ## Next step
 
+Repo upkeep, spread out so the history grows steadily: security checks (Dependabot, dependency review, ClamAV scan) were added on 2026-12-17. Week of 2026-12-21: add a release workflow and tag `v0.1.0` (branch `chore/release-workflow`). Week of 2026-12-28: add `roadmap.md` (branch `docs/roadmap`). Both branches are prepared locally only.
+
 1. Host the service for testnet (issue #10) with CORS for the app's web origin (issue #4), so the app's Lender access works on the web.
 2. Review contributors' pull requests for the Wave issues; merge locally with `--no-ff`.
 
