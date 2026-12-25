@@ -25,6 +25,7 @@ describe("loadConfig", () => {
       TOKEN_TTL_SECS: 3600,
       CONSENT_MAX_DAYS: 365,
       INDEX_POLL_SECS: 10,
+      RATE_LIMIT_PER_MINUTE: 60,
     });
   });
 
@@ -40,10 +41,18 @@ describe("loadConfig", () => {
       TOKEN_TTL_SECS: "60",
       CONSENT_MAX_DAYS: "30",
       INDEX_POLL_SECS: "2",
+      RATE_LIMIT_PER_MINUTE: "15",
     });
     expect(config.TOKEN_TTL_SECS).toBe(60);
     expect(config.CONSENT_MAX_DAYS).toBe(30);
     expect(config.INDEX_POLL_SECS).toBe(2);
+    expect(config.RATE_LIMIT_PER_MINUTE).toBe(15);
+  });
+
+  it("rejects invalid RATE_LIMIT_PER_MINUTE values", () => {
+    for (const bad of ["0", "-1", "1.5", "abc", ""]) {
+      expect(() => loadConfig({ ...valid, RATE_LIMIT_PER_MINUTE: bad })).toThrow(ConfigError);
+    }
   });
 
   it("lists every invalid variable at once", () => {

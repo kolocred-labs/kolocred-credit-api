@@ -6,13 +6,23 @@ import { verifyToken } from "./tokens.js";
 import "./types.js";
 
 const bearerPrefix = "Bearer ";
+const rateLimitWindowMs = 60_000;
+const maxTrackedLendersBeforePrune = 1000;
+
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
 
 export interface AuthHooks {
   authenticate: preHandlerAsyncHookHandler;
   requireLender: preHandlerAsyncHookHandler;
+  rateLimitLender: preHandlerAsyncHookHandler;
 }
 
 export function createAuthHooks(config: Config, db: CreditDb): AuthHooks {
+  const buckets = new Map<string, RateLimitBucket>();
+
   const authenticate: preHandlerAsyncHookHandler = async (request) => {
     const header = request.headers.authorization;
     if (!header?.startsWith(bearerPrefix)) {
@@ -48,5 +58,34 @@ export function createAuthHooks(config: Config, db: CreditDb): AuthHooks {
     return Promise.resolve();
   };
 
-  return { authenticate, requireLender };
+  const rateLimitLender: preHandlerAsyncHookHandler = (request) => {
+    const auth = request.auth;
+    if (!auth?.isLender) {
+      return Promise.resolve();
+    }
+
+    const now = Date.now();
+    const existing = buckets.get(auth.account);
+    if (!existing || now >= existing.resetAt) {
+      if (buckets.size >= maxTrackedLendersBeforePrune) {
+        for (const [account, bucket] of buckets) {
+          if (now >= bucket.resetAt) {
+            buckets.delete(account);
+          }
+        }
+      }
+      buckets.set(auth.account, { count: 1, resetAt: now + rateLimitWindowMs });
+      return Promise.resolve();
+    }
+
+    if (existing.count >= config.RATE_LIMIT_PER_MINUTE) {
+      const retryAfterSecs = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+      throw AppError.rateLimited(retryAfterSecs);
+    }
+
+    existing.count += 1;
+    return Promise.resolve();
+  };
+
+  return { authenticate, requireLender, rateLimitLender };
 }

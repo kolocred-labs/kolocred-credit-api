@@ -34,7 +34,7 @@ export function registerMemberRoutes(
   app.get(
     "/members/:address/summary",
     {
-      preHandler: hooks.authenticate,
+      preHandler: [hooks.authenticate, hooks.rateLimitLender],
       schema: {
         params: {
           type: "object",

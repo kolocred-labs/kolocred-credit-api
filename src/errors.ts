@@ -26,12 +26,14 @@ const statusFor: Record<ErrorCode, number> = {
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly statusCode: number;
+  readonly retryAfterSecs: number | undefined;
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, retryAfterSecs?: number) {
     super(message);
     this.name = "AppError";
     this.code = code;
     this.statusCode = statusFor[code];
+    this.retryAfterSecs = retryAfterSecs;
   }
 
   static invalidParams(message: string): AppError {
@@ -52,6 +54,10 @@ export class AppError extends Error {
 
   static conflict(message: string): AppError {
     return new AppError("CONFLICT", message);
+  }
+
+  static rateLimited(retryAfterSecs: number, message = "Too many requests"): AppError {
+    return new AppError("RATE_LIMITED", message, Math.max(1, Math.ceil(retryAfterSecs)));
   }
 
   static upstreamUnavailable(message = "An upstream service did not answer"): AppError {

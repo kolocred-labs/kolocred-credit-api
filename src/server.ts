@@ -85,6 +85,9 @@ export function buildServer(config: Config, options: ServerOptions): FastifyInst
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof AppError) {
+      if (error.retryAfterSecs !== undefined) {
+        reply.header("retry-after", String(error.retryAfterSecs));
+      }
       return reply.code(error.statusCode).send(errorBody(error.code, error.message));
     }
     if (error.validation) {

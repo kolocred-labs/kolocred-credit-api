@@ -2,6 +2,15 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-25: In-memory fixed-window rate limiter per lender
+
+- Status: accepted
+- Context: Each lender call to `GET /members/:address/summary` simulates `record.summary` on Stellar RPC. Without a limit, one lender can exhaust the service's RPC quota or probe many member addresses quickly.
+- Options: an in-memory per-process limiter keyed by lender address; a Redis-backed limiter; enforcing limits only at an API gateway.
+- Decision: enforce an in-memory 60-second fixed-window counter keyed by the authenticated lender's Stellar address (`request.auth.account`), defaulting to `RATE_LIMIT_PER_MINUTE=60`. Exceeding the limit returns `429 RATE_LIMITED` with a `retry-after` header in seconds (minimum `1`). Members reading their own data and `/health` are exempt.
+- Reason: keeps single-process deployments dependency-free while protecting Stellar RPC quota and running before any consent query or RPC call.
+- Consequences: limits are per Node.js process and reset on restart. When running multiple instances behind a load balancer, replace the in-memory map with a shared store (such as Redis) or enforce the limit at the edge/API gateway so the budget applies across all instances.
+
 ## 2026-12-08: Public organization branding and education reference
 
 - Status: accepted
